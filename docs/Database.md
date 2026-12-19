@@ -1,0 +1,663 @@
+# Database Design: Unified Transportation Booking Platform
+
+> نسخة نصية من `docs/requirements/Database_Design_Report.pdf` (21 صفحة)، بنفس محتواها من غير إضافات. التعديلات اللي لسه بنتناقش فيها مش مكتوبة هنا.
+
+## 1. Database Overview
+
+المشروع عبارة عن منصة موحدة بتجمع أكتر من شركة نقل. كل شركة تقدر تدير الفروع والرحلات والسائقين والحجوزات الخاصة بيها. والعميل يقدر يشوف الرحلات ويحجز مقعد أو أكتر، والـ Platform Admin مسؤول عن إدارة المنصة ومتابعة الشكاوى.
+
+| Item | Value |
+|---|---|
+| Database Engine | MySQL 8.0+ |
+| Storage Engine | InnoDB |
+| Character Set | utf8mb4 |
+| Number of tables (MVP) | 19 |
+| Relationships | 27 |
+
+### 1.1 System Roles
+
+الـ System فيه أربعة Roles. كل حساب في `USERS` له Role واحد فقط، ومفيش جدول `USER_ROLES`.
+
+| role_id | role_name |
+|---|---|
+| 1 | CUSTOMER |
+| 2 | COMPANY_ADMIN |
+| 3 | PLATFORM_ADMIN |
+| 4 | DRIVER |
+
+### 1.2 أهم القرارات المعتمدة في التصميم
+
+- حذف `company_id` من `USERS` تمامًا.
+- ربط الـ Company Admin من خلال جدول `COMPANY_ADMINS`.
+- ربط الـ Driver من خلال جدول `DRIVER_MANAGEMENT`.
+- إضافة `DRIVER` إلى `ROLES`.
+- حذف `description` و`address` و`company_status` من `COMPANIES`.
+- بيانات الفروع وعناوينها تكون في `COMPANY_BRANCHES`.
+- حذف `is_active` من `GOVERNORATES` و`CENTERS`.
+- `VEHICLE_TYPES` يحتوي على الـ ID والاسم فقط.
+- `SEAT_MAPS` يحتوي على `seat_map_id` و`vehicle_type_id` و`total_seats`.
+- `TRIP_CONFIGURATIONS` لا يحتوي على `total_seats` لأنه موجود في `SEAT_MAPS`.
+- حذف `TRIP_SEATS`، وعدم إنشاء جدول `SEAT_RESERVATIONS` في التصميم الحالي.
+- `BOOKING_SEATS` يستخدم `seat_map_seat_id` مباشرة، ولا يستخدم `trip_seat_id` أو `seat_price`.
+- عدم وضع `seat_map_seat_id` في جدولين مختلفين لتسجيل الحجز.
+- الشكاوى موجودة في نظام Customer Support، ولا نحتاج Payment Messages أو Complaint Messages منفصلة.
+
+## 2. Tables and Attributes
+
+### Accounts & Roles
+
+#### 2.1 ROLES
+الجدول المسؤول عن تعريف أنواع الحسابات في النظام.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `role_id` | BIGINT | PK | Unique role ID |
+| `role_name` | VARCHAR(40) | UNIQUE, NOT NULL | Role name |
+
+القيم الأساسية: 1 CUSTOMER · 2 COMPANY_ADMIN · 3 PLATFORM_ADMIN · 4 DRIVER
+
+**Relationships:** `ROLES (1) → (M) USERS`. Role واحد ممكن يكون مرتبط بعدد كبير من المستخدمين، لكن كل User له Role واحد فقط.
+
+#### 2.2 USERS
+ده الجدول الأساسي لكل الحسابات في النظام.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `user_id` | BIGINT | PK | Unique user ID |
+| `role_id` | BIGINT | FK | User role |
+| `full_name` | VARCHAR(150) | NOT NULL | Full name |
+| `mobile_number` | VARCHAR(20) | UNIQUE | Login mobile number |
+| `password_hash` | VARCHAR(255) | NOT NULL | Hashed password |
+| `account_status` | VARCHAR(20) | NOT NULL | Account status |
+| `created_at` | DATETIME | NOT NULL | Account creation |
+| `updated_at` | DATETIME | NOT NULL | Last update |
+
+- مفيش `company_id` هنا نهائيًا.
+- كل الحسابات بتتسجل في نفس الجدول، ونوع الحساب بيتحدد من `role_id`.
+- رقم الموبايل Unique.
+- كلمة المرور تتحفظ كـ Hash مش Plain Text.
+
+**Relationships**
+```
+ROLES (1) → (M) USERS
+USERS (1) → (0..1) COMPANY_ADMINS
+USERS (1) → (0..1) DRIVER_MANAGEMENT
+```
+كل User ممكن يكون له سجل إضافي في `COMPANY_ADMINS` أو `DRIVER_MANAGEMENT` حسب دوره.
+
+#### 2.5 COMPANY_ADMINS
+الجدول ده بيربط حسابات الـ Company Admin بالشركات اللي بيديروها.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `company_admin_id` | BIGINT | PK | Mapping ID |
+| `user_id` | BIGINT | FK, UNIQUE | Admin user |
+| `company_id` | BIGINT | FK | Managed company |
+
+لأننا شيلنا `company_id` من `USERS`، لازم يكون فيه جدول يحدد الـ Admin تابع لأنهي شركة.
+
+**Relationships**
+```
+USERS (1) → (0..1) COMPANY_ADMINS
+COMPANIES (1) → (M) COMPANY_ADMINS
+```
+الشركة ممكن يكون عندها أكتر من Admin، وكل Admin مربوط بحساب User واحد.
+
+#### 2.6 DRIVER_MANAGEMENT
+الجدول المسؤول عن إدارة السائقين وربط كل سائق بالشركة التابع ليها.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `driver_id` | BIGINT | PK | Driver ID |
+| `user_id` | BIGINT | FK, UNIQUE | Driver user account |
+| `company_id` | BIGINT | FK | Driver's company |
+
+**Relationships**
+```
+USERS (1) → (0..1) DRIVER_MANAGEMENT
+COMPANIES (1) → (M) DRIVER_MANAGEMENT
+DRIVER_MANAGEMENT (1) → (M) TRIP_DRIVER_ASSIGNMENTS
+```
+السائق له User Account، وبيكون تابع لشركة واحدة في التصميم الحالي.
+
+### Company & Locations
+
+#### 2.3 COMPANIES
+ده الجدول الأساسي للشركات الموجودة على المنصة.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `company_id` | BIGINT | PK | Unique company ID |
+| `company_name` | VARCHAR(150) | NOT NULL | Company name |
+| `contact_mobile` | VARCHAR(20) | NULL | Main contact number |
+| `contact_email` | VARCHAR(254) | NULL | Main contact email |
+| `created_at` | DATETIME | NOT NULL | Creation date |
+| `updated_at` | DATETIME | NOT NULL | Last update |
+
+> **معتمد:** تم حذف `description` و`address` و`company_status`. الشركة ممكن يكون لها أكتر من فرع، فالعناوين مكانها الطبيعي في جدول الفروع.
+
+**Relationships**
+```
+COMPANIES (1) → (M) COMPANY_BRANCHES
+COMPANIES (1) → (M) COMPANY_ADMINS
+COMPANIES (1) → (M) DRIVER_MANAGEMENT
+COMPANIES (1) → (M) TRIPS
+```
+
+#### 2.4 COMPANY_BRANCHES
+الشركة ممكن يكون ليها أكتر من فرع، زي فرع القاهرة وفرع الإسكندرية وفرع شرم الشيخ.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `branch_id` | BIGINT | PK | Unique branch ID |
+| `company_id` | BIGINT | FK | Owner company |
+| `governorate_id` | BIGINT | FK | Branch governorate |
+| `center_id` | BIGINT | FK | Branch center |
+| `branch_name` | VARCHAR(120) | NOT NULL | Branch name |
+| `branch_address` | VARCHAR(255) | NOT NULL | Detailed address |
+| `contact_mobile` | VARCHAR(20) | NULL | Branch contact number |
+| `created_at` | DATETIME | NOT NULL | Creation date |
+| `updated_at` | DATETIME | NOT NULL | Last update |
+
+**Example**
+
+| branch_id | company_id | branch_name |
+|---|---|---|
+| 1 | 10 | Cairo Branch |
+| 2 | 10 | Alexandria Branch |
+| 3 | 10 | Sharm El Sheikh Branch |
+
+**Relationships**
+```
+COMPANIES (1) → (M) COMPANY_BRANCHES
+GOVERNORATES (1) → (M) COMPANY_BRANCHES
+CENTERS (1) → (M) COMPANY_BRANCHES
+```
+كل فرع يتبع شركة واحدة، ومكان واحد.
+
+#### 2.7 GOVERNORATES
+الجدول المسؤول عن المحافظات.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `governorate_id` | BIGINT | PK | Governorate ID |
+| `governorate_name` | VARCHAR(100) | UNIQUE | Governorate name |
+
+> **معتمد:** مفيش `is_active` حسب التعديل المطلوب.
+
+**Relationships**
+```
+GOVERNORATES (1) → (M) CENTERS
+GOVERNORATES (1) → (M) COMPANY_BRANCHES
+```
+
+#### 2.8 CENTERS
+الجدول المسؤول عن المراكز التابعة لكل محافظة.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `center_id` | BIGINT | PK | Center ID |
+| `governorate_id` | BIGINT | FK | Parent governorate |
+| `center_name` | VARCHAR(120) | NOT NULL | Center name |
+
+> **تصميم مقترح:** `UNIQUE(governorate_id, center_name)` علشان ما نكررش نفس اسم المركز داخل نفس المحافظة. ومفيش `is_active`.
+
+**Relationships**
+```
+GOVERNORATES (1) → (M) CENTERS
+CENTERS (1) → (M) COMPANY_BRANCHES
+CENTERS (1) → (M) TRIPS (origin)
+CENTERS (1) → (M) TRIPS (destination)
+```
+
+### Vehicles & Seat Maps
+
+#### 2.9 VEHICLE_TYPES
+جدول أنواع المركبات، ومش بنسجل فيه المركبات الفعلية أو أرقام اللوحات. مثال: Bus، Minibus، Microbus.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `vehicle_type_id` | BIGINT | PK | Vehicle type ID |
+| `name` | VARCHAR(100) | UNIQUE | Vehicle type name |
+
+**Relationships:** `VEHICLE_TYPES (1) → (M) SEAT_MAPS`
+
+#### 2.10 SEAT_MAPS
+الجدول المسؤول عن تعريف خرائط المقاعد (Seat Maps).
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `seat_map_id` | BIGINT | PK | Seat map ID |
+| `vehicle_type_id` | BIGINT | FK | Vehicle type |
+| `total_seats` | SMALLINT | NOT NULL | Total number of seats |
+
+> **معتمد:** مفيش `map_name` أو `description` أو `is_active`.
+
+**Relationships**
+```
+VEHICLE_TYPES (1) → (M) SEAT_MAPS
+SEAT_MAPS (1) → (M) SEAT_MAP_SEATS
+SEAT_MAPS (1) → (M) TRIP_CONFIGURATIONS
+```
+نوع المركبة ممكن يكون ليه أكتر من Seat Map.
+
+#### 2.11 SEAT_MAP_SEATS
+الجدول اللي بيمثل كل مقعد داخل خريطة المقاعد.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `seat_map_seat_id` | BIGINT | PK | Seat ID |
+| `seat_map_id` | BIGINT | FK | Parent seat map |
+| `seat_number` | VARCHAR(10) | NOT NULL | Seat number |
+| `row_number` | SMALLINT | NULL | Row position |
+| `column_number` | SMALLINT | NULL | Column position |
+| `seat_type` | VARCHAR(30) | NULL | Seat category |
+| `is_bookable` | BOOLEAN | NOT NULL | Whether seat can be booked |
+
+**Example**
+
+| seat_map_seat_id | seat_map_id | seat_number |
+|---|---|---|
+| 1 | 5 | A1 |
+| 2 | 5 | A2 |
+| 3 | 5 | B1 |
+| 4 | 5 | B2 |
+
+**Relationships**
+```
+SEAT_MAPS (1) → (M) SEAT_MAP_SEATS
+SEAT_MAP_SEATS (1) → (M) BOOKING_SEATS
+```
+
+> **تصميم مقترح:** `UNIQUE(seat_map_id, seat_number)` عشان رقم المقعد ما يتكررش في نفس الخريطة.
+>
+> **ملاحظة مهمة:** `row_number` كلمة محجوزة في MySQL 8.0، فلازم تتكتب بين backticks في الـ SQL أو يتغير اسمها (مثلًا `seat_row`). الاسم في التصميم متساب زي ما هو لحد قرارك.
+
+### Trips
+
+#### 2.12 TRIPS
+الجدول الأساسي للرحلات المنشورة على المنصة.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `trip_id` | BIGINT | PK | Unique trip ID |
+| `company_id` | BIGINT | FK | Company operating the trip |
+| `origin_center_id` | BIGINT | FK | Departure center |
+| `destination_center_id` | BIGINT | FK | Arrival center |
+| `departure_time` | DATETIME | NOT NULL | Departure date and time |
+| `arrival_time` | DATETIME | NOT NULL | Arrival date and time |
+| `price` | DECIMAL(10,2) | NOT NULL | Price per seat |
+| `trip_status` | VARCHAR(25) | NOT NULL | Trip status |
+| `confirmation_timeout_minutes` | INT | NOT NULL | Booking confirmation period |
+| `first_booking_request_at` | DATETIME | NULL | First booking request time |
+| `created_at` | DATETIME | NOT NULL | Creation time |
+| `updated_at` | DATETIME | NOT NULL | Last update |
+
+- كل رحلة تابعة لشركة واحدة.
+- كل رحلة لها نقطة انطلاق ونقطة وصول من جدول `CENTERS`.
+- سعر المقعد موجود في الرحلة، ومش محتاجين `seat_price` في `BOOKING_SEATS`.
+- `confirmation_timeout_minutes` بيتحدد على مستوى الرحلة.
+- عند أول Booking Request يتم تسجيل `first_booking_request_at`، وبعدها لا يتم تغيير مدة التأكيد الخاصة بالرحلة.
+
+**Relationships**
+```
+COMPANIES (1) → (M) TRIPS
+CENTERS (1) → (M) TRIPS (origin_center_id)
+CENTERS (1) → (M) TRIPS (destination_center_id)
+TRIPS (1) → (1) TRIP_CONFIGURATIONS
+TRIPS (1) → (M) BOOKINGS
+TRIPS (1) → (M) TRIP_DRIVER_ASSIGNMENTS
+TRIPS (1) → (0..1) TRIP_CANCELLATION_POLICIES
+```
+
+> **غير محسوم:** هل الرحلة نفسها لازم ترتبط بفرع معين عن طريق `branch_id`؟ حاليًا الرحلة مربوطة بالشركة مباشرة.
+
+#### 2.13 TRIP_CONFIGURATIONS
+الجدول ده بيربط كل رحلة بخريطة المقاعد اللي هتستخدمها.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `trip_configuration_id` | BIGINT | PK | Configuration ID |
+| `trip_id` | BIGINT | FK, UNIQUE | Related trip |
+| `seat_map_id` | BIGINT | FK | Selected seat map |
+
+**ليه شيلنا `total_seats`؟** لأن العدد موجود في `SEAT_MAPS.total_seats`، ونقدر نوصله من خلال `seat_map_id` من غير تكرار.
+
+**Relationships**
+```
+TRIPS (1) → (1) TRIP_CONFIGURATIONS
+SEAT_MAPS (1) → (M) TRIP_CONFIGURATIONS
+```
+
+> **ملاحظة مهمة:** مش مناسب نحط `booking_id` هنا، لأن الرحلة الواحدة عليها حجوزات كتير. العلاقة الصحيحة إن `BOOKINGS` يحتوي على `trip_id`.
+
+#### 2.14 TRIP_DRIVER_ASSIGNMENTS
+ربط السائقين بالرحلات، مع الاحتفاظ بتاريخ التعيينات.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `assignment_id` | BIGINT | PK | Assignment ID |
+| `trip_id` | BIGINT | FK | Assigned trip |
+| `driver_id` | BIGINT | FK | Assigned driver |
+| `assigned_at` | DATETIME | NOT NULL | Assignment start time |
+| `ended_at` | DATETIME | NULL | Assignment end time |
+| `is_current` | BOOLEAN | NOT NULL | Current assignment |
+
+السائق ممكن يتغير على الرحلة، ومحتاجين نحتفظ بالتاريخ بدل ما نكتب `driver_id` داخل `TRIPS` ونفقد التغييرات.
+
+**Relationships**
+```
+TRIPS (1) → (M) TRIP_DRIVER_ASSIGNMENTS
+DRIVER_MANAGEMENT (1) → (M) TRIP_DRIVER_ASSIGNMENTS
+```
+
+> **تصميم مقترح:** سائق حالي واحد فقط لكل رحلة، مع منع تعيين نفس السائق لرحلتين متعارضتين في الوقت.
+
+#### 2.15 TRIP_CANCELLATION_POLICIES
+سياسة إلغاء الحجز الخاصة بكل رحلة.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `policy_id` | BIGINT | PK | Policy ID |
+| `trip_id` | BIGINT | FK, UNIQUE | Related trip |
+| `cancellation_deadline_at` | DATETIME | NOT NULL | Cancellation deadline |
+| `cancellation_fee_amount` | DECIMAL(10,2) | NULL | Cancellation fee / penalty |
+
+مش محتاجين `allow_customer_cancellation`؛ النظام بيحدد إمكانية الإلغاء بناءً على الوقت وسياسة الرحلة.
+
+> **تصميم مقترح:** قبل الموعد النهائي العميل يقدر يلغي. بعده يتم تطبيق سياسة الإلغاء المتفق عليها: منع الإلغاء أو غرامة/خصم من المبلغ المسترد.
+
+**Relationships:** `TRIPS (1) → (0..1) TRIP_CANCELLATION_POLICIES`
+
+> **غير محسوم:** هل بعد الـ Deadline الإلغاء ممنوع تمامًا، ولا مسموح مع خصم؟ وجود `cancellation_fee_amount` وحده مش كفاية لتحديد السلوك.
+
+### Booking
+
+#### 2.16 BOOKINGS
+الجدول الأساسي للحجوزات.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `booking_id` | BIGINT | PK | Booking ID |
+| `trip_id` | BIGINT | FK | Booked trip |
+| `customer_id` | BIGINT | FK → USERS | Customer account |
+| `booking_status` | VARCHAR(20) | NOT NULL | Booking status |
+| `total_amount` | DECIMAL(10,2) | NOT NULL | Total booking amount |
+| `requested_at` | DATETIME | NOT NULL | Booking request time |
+| `decision_at` | DATETIME | NULL | Company decision time |
+| `expires_at` | DATETIME | NULL | Pending expiry time |
+| `cancelled_at` | DATETIME | NULL | Cancellation time |
+| `cancellation_reason` | VARCHAR(255) | NULL | Cancellation reason |
+
+**Booking Statuses**
+
+| Status | Meaning |
+|---|---|
+| PENDING | Waiting for company decision |
+| CONFIRMED | Accepted by company |
+| REJECTED | Rejected by company |
+| EXPIRED | Confirmation period ended |
+| CANCELLED | Cancelled |
+
+**Relationships**
+```
+TRIPS (1) → (M) BOOKINGS
+USERS (Customer) (1) → (M) BOOKINGS
+BOOKINGS (1) → (M) BOOKING_SEATS
+```
+العميل يقدر يعمل حجوزات كتير، والرحلة الواحدة يكون عليها حجوزات كتير.
+
+> **ملاحظة مهمة:** `total_amount` بيتحفظ وقت إنشاء الحجز كقيمة تاريخية، حتى لو سعر الرحلة اتغير بعد كده.
+
+#### 2.17 BOOKING_SEATS
+الجدول اللي بيربط كل Booking بالمقاعد اللي العميل اختارها.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `booking_seat_id` | BIGINT | PK | Booking seat row ID |
+| `booking_id` | BIGINT | FK | Related booking |
+| `seat_map_seat_id` | BIGINT | FK | Selected seat |
+| `created_at` | DATETIME | NOT NULL | Selection time |
+
+> **معتمد:** حذف `trip_seat_id` واستخدام `seat_map_seat_id` بدله، وحذف `seat_price` لأن السعر على مستوى الرحلة، وعدم تكرار المقعد في جدول زي `SEAT_RESERVATIONS`.
+
+**Relationships**
+```
+BOOKINGS (1) → (M) BOOKING_SEATS
+SEAT_MAP_SEATS (1) → (M) BOOKING_SEATS
+```
+
+**Example: Booking رقم 100 اختار ثلاثة مقاعد**
+
+| booking_seat_id | booking_id | seat_map_seat_id |
+|---|---|---|
+| 1 | 100 | 15 |
+| 2 | 100 | 16 |
+| 3 | 100 | 17 |
+
+> **ملاحظة مهمة:** `seat_map_seat_id` هو تعريف المقعد داخل قالب Seat Map، والقالب ممكن تستخدمه رحلات متعددة. لذلك منع حجز نفس المقعد مرتين لازم يكون على أساس `trip_id + seat_map_seat_id`. الـ Unique Constraint على `(booking_id, seat_map_seat_id)` يمنع التكرار داخل نفس الحجز فقط. التنفيذ الحالي يحتاج Transaction مع Locking أثناء فحص المقعد وإضافته.
+>
+> **غير محسوم:** هل نضيف `trip_id` إلى `BOOKING_SEATS` مع Constraint يضمن مطابقته لرحلة الحجز، ولا نكتفي بالتحقق والـ Locking من خلال الـ Service Layer؟
+
+### Customer Support & Notifications
+
+#### 2.18 COMPLAINTS
+الجدول الأساسي لشكاوى العملاء (Customer Support).
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `complaint_id` | BIGINT | PK | Complaint ID |
+| `customer_id` | BIGINT | FK → USERS | Customer who submitted it |
+| `subject` | VARCHAR(150) | NOT NULL | Complaint subject |
+| `complaint_description` | TEXT | NOT NULL | Complaint details |
+| `complaint_status` | VARCHAR(20) | NOT NULL | Complaint status |
+| `created_at` | DATETIME | NOT NULL | Submission time |
+| `updated_at` | DATETIME | NOT NULL | Last update |
+
+**Complaint Status:** OPEN · IN_PROGRESS · RESOLVED · CLOSED
+
+**Relationships:** `USERS (Customer) (1) → (M) COMPLAINTS`. العميل ممكن يقدم أكتر من شكوى، وكل شكوى مرتبطة بعميل واحد. ومش هنضيف `COMPLAINT_MESSAGES` أو `PAYMENT_MESSAGES`.
+
+#### 2.19 NOTIFICATIONS
+الجدول المسؤول عن الإشعارات داخل النظام.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `notification_id` | BIGINT | PK | Notification ID |
+| `user_id` | BIGINT | FK → USERS | Notification recipient |
+| `notification_type` | VARCHAR(50) | NOT NULL | Notification type |
+| `title` | VARCHAR(150) | NOT NULL | Notification title |
+| `message` | TEXT | NOT NULL | Notification content |
+| `related_booking_id` | BIGINT | FK, NULL | Related booking |
+| `related_trip_id` | BIGINT | FK, NULL | Related trip |
+| `is_read` | BOOLEAN | NOT NULL | Read status |
+| `created_at` | DATETIME | NOT NULL | Creation time |
+
+**Relationships**
+```
+USERS (1) → (M) NOTIFICATIONS
+BOOKINGS (0..1) → (M) NOTIFICATIONS (related_booking_id)
+TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
+```
+أمثلة الإشعارات: Booking confirmed · Booking rejected · Booking expired · Booking cancelled · Trip cancelled · Complaint status updated
+
+## 3. Relationships: Complete Summary
+
+| # | Parent Table | Child Table | Foreign Key | Cardinality | الشرح |
+|---|---|---|---|---|---|
+| 1 | ROLES | USERS | `role_id` | 1 : M | كل Role له Users كتير |
+| 2 | USERS | COMPANY_ADMINS | `user_id` | 1 : 0..1 | حساب له Admin Mapping واحد كحد أقصى |
+| 3 | COMPANIES | COMPANY_ADMINS | `company_id` | 1 : M | الشركة ممكن يكون لها Admins كتير |
+| 4 | USERS | DRIVER_MANAGEMENT | `user_id` | 1 : 0..1 | حساب له Driver Mapping واحد كحد أقصى |
+| 5 | COMPANIES | DRIVER_MANAGEMENT | `company_id` | 1 : M | الشركة ممكن يكون لها Drivers كتير |
+| 6 | COMPANIES | COMPANY_BRANCHES | `company_id` | 1 : M | الشركة لها فروع كتير |
+| 7 | GOVERNORATES | CENTERS | `governorate_id` | 1 : M | المحافظة تحتوي على مراكز |
+| 8 | GOVERNORATES | COMPANY_BRANCHES | `governorate_id` | 1 : M | المحافظة فيها فروع شركات |
+| 9 | CENTERS | COMPANY_BRANCHES | `center_id` | 1 : M | المركز فيه فروع شركات |
+| 10 | VEHICLE_TYPES | SEAT_MAPS | `vehicle_type_id` | 1 : M | نوع المركبة له خرائط مقاعد |
+| 11 | SEAT_MAPS | SEAT_MAP_SEATS | `seat_map_id` | 1 : M | الخريطة تحتوي على مقاعد |
+| 12 | COMPANIES | TRIPS | `company_id` | 1 : M | الشركة تنشئ رحلات |
+| 13 | CENTERS | TRIPS | `origin_center_id` | 1 : M | المركز كنقطة انطلاق |
+| 14 | CENTERS | TRIPS | `destination_center_id` | 1 : M | المركز كنقطة وصول |
+| 15 | TRIPS | TRIP_CONFIGURATIONS | `trip_id` | 1 : 1 | لكل رحلة Configuration واحدة |
+| 16 | SEAT_MAPS | TRIP_CONFIGURATIONS | `seat_map_id` | 1 : M | الخريطة تستخدم في رحلات متعددة |
+| 17 | TRIPS | TRIP_DRIVER_ASSIGNMENTS | `trip_id` | 1 : M | الرحلة لها سجل تعيينات |
+| 18 | DRIVER_MANAGEMENT | TRIP_DRIVER_ASSIGNMENTS | `driver_id` | 1 : M | السائق له تعيينات متعددة |
+| 19 | TRIPS | TRIP_CANCELLATION_POLICIES | `trip_id` | 1 : 0..1 | سياسة إلغاء واحدة كحد أقصى |
+| 20 | TRIPS | BOOKINGS | `trip_id` | 1 : M | الرحلة عليها حجوزات متعددة |
+| 21 | USERS | BOOKINGS | `customer_id` | 1 : M | العميل يعمل حجوزات متعددة |
+| 22 | BOOKINGS | BOOKING_SEATS | `booking_id` | 1 : M | الحجز يحتوي على مقاعد |
+| 23 | SEAT_MAP_SEATS | BOOKING_SEATS | `seat_map_seat_id` | 1 : M | المقعد يظهر في حجوزات رحلات مختلفة |
+| 24 | USERS | COMPLAINTS | `customer_id` | 1 : M | العميل يقدم شكاوى متعددة |
+| 25 | USERS | NOTIFICATIONS | `user_id` | 1 : M | المستخدم يستقبل إشعارات متعددة |
+| 26 | BOOKINGS | NOTIFICATIONS | `related_booking_id` | 0..1 : M | إشعار ممكن يرتبط بحجز (اختياري) |
+| 27 | TRIPS | NOTIFICATIONS | `related_trip_id` | 0..1 : M | إشعار ممكن يرتبط برحلة (اختياري) |
+
+## 4. ERD Structure: How the Tables Connect
+
+الـ ERD في التقرير مقسم لمجموعات (Modules) عشان يسهل رسمه وفهمه. هنا نفس المجموعات كنص.
+
+| Module | Tables |
+|---|---|
+| 4.1 Account & Roles | ROLES، USERS، COMPANY_ADMINS، DRIVER_MANAGEMENT، ويوصلوا بـ COMPANIES |
+| 4.2 Company & Locations | COMPANIES، COMPANY_BRANCHES، GOVERNORATES، CENTERS |
+| 4.3 Vehicle & Seat Map | VEHICLE_TYPES، SEAT_MAPS، SEAT_MAP_SEATS |
+| 4.4 Trips | TRIPS، TRIP_CONFIGURATIONS، TRIP_DRIVER_ASSIGNMENTS، TRIP_CANCELLATION_POLICIES |
+| 4.5 Booking | BOOKINGS، BOOKING_SEATS |
+| 4.6 Customer Support & Notifications | COMPLAINTS، NOTIFICATIONS |
+
+- كل حساب له Role واحد. ربط الشركة بالـ Admin أو الـ Driver يتم من خلال جدول منفصل، وليس من `USERS`.
+- الشركة لها فروع كتير، وكل فرع مربوط بمحافظة ومركز.
+
+```mermaid
+erDiagram
+    ROLES ||--o{ USERS : role_id
+    USERS ||--o| COMPANY_ADMINS : user_id
+    COMPANIES ||--o{ COMPANY_ADMINS : company_id
+    USERS ||--o| DRIVER_MANAGEMENT : user_id
+    COMPANIES ||--o{ DRIVER_MANAGEMENT : company_id
+    COMPANIES ||--o{ COMPANY_BRANCHES : company_id
+    GOVERNORATES ||--o{ CENTERS : governorate_id
+    GOVERNORATES ||--o{ COMPANY_BRANCHES : governorate_id
+    CENTERS ||--o{ COMPANY_BRANCHES : center_id
+    VEHICLE_TYPES ||--o{ SEAT_MAPS : vehicle_type_id
+    SEAT_MAPS ||--o{ SEAT_MAP_SEATS : seat_map_id
+    COMPANIES ||--o{ TRIPS : company_id
+    CENTERS ||--o{ TRIPS : origin_center_id
+    CENTERS ||--o{ TRIPS : destination_center_id
+    TRIPS ||--|| TRIP_CONFIGURATIONS : trip_id
+    SEAT_MAPS ||--o{ TRIP_CONFIGURATIONS : seat_map_id
+    TRIPS ||--o{ TRIP_DRIVER_ASSIGNMENTS : trip_id
+    DRIVER_MANAGEMENT ||--o{ TRIP_DRIVER_ASSIGNMENTS : driver_id
+    TRIPS ||--o| TRIP_CANCELLATION_POLICIES : trip_id
+    TRIPS ||--o{ BOOKINGS : trip_id
+    USERS ||--o{ BOOKINGS : customer_id
+    BOOKINGS ||--o{ BOOKING_SEATS : booking_id
+    SEAT_MAP_SEATS ||--o{ BOOKING_SEATS : seat_map_seat_id
+    USERS ||--o{ COMPLAINTS : customer_id
+    USERS ||--o{ NOTIFICATIONS : user_id
+    BOOKINGS |o--o{ NOTIFICATIONS : related_booking_id
+    TRIPS |o--o{ NOTIFICATIONS : related_trip_id
+```
+
+## 5. Booking Workflow
+
+دي أهم عملية في النظام، ولازم تكون واضحة في تصميم قاعدة البيانات.
+
+1. **Customer selects a trip:** العميل يختار الرحلة، وبعدها مقعدًا أو أكتر من الـ Seat Map الخاصة بالرحلة.
+2. **Create Booking Request:** يتم إنشاء سجل في `BOOKINGS` بحالة `PENDING`، وتُضاف المقاعد المختارة في `BOOKING_SEATS`.
+3. **Temporary seat blocking:** النظام يمنع حجز المقاعد نفسها في حجز آخر نشط لنفس الرحلة أثناء انتظار قرار الشركة، عن طريق Transaction وLocking من غير جدول `SEAT_RESERVATIONS`.
+4. **Company Admin decision:** الشركة تراجع الطلب وتختار Confirm أو Reject.
+5. **If Confirmed:** الحالة تبقى `CONFIRMED`، وتظل المقاعد غير متاحة للحجوزات الأخرى.
+6. **If Rejected:** الحالة تبقى `REJECTED`، والمقاعد تصبح متاحة مرة أخرى.
+7. **If timeout expires:** الحالة تبقى `EXPIRED`، والمقاعد تصبح متاحة مرة أخرى.
+8. **Customer cancellation:** العميل يستطيع الإلغاء وفق الموعد النهائي وسياسة الإلغاء المحددة للرحلة.
+
+## 6. Tables Removed from the Current Design
+
+جداول أو حقول مش هنرجع نضيفها في النسخة الحالية من غير قرار جديد.
+
+| Removed item | السبب |
+|---|---|
+| `USERS.company_id` | الشركة تتحدد من Mapping Tables |
+| `USER_ROLES` | كل User له Role واحد |
+| `COMPANIES.description` | مش مطلوب |
+| `COMPANIES.address` | العناوين في `COMPANY_BRANCHES` |
+| `COMPANIES.company_status` | مش مطلوب في النسخة الحالية |
+| `GOVERNORATES.is_active` | تم حذفه |
+| `CENTERS.is_active` | تم حذفه |
+| `SEAT_MAPS.map_name` | مش مطلوب |
+| `TRIP_CONFIGURATIONS.total_seats` | موجود في `SEAT_MAPS` |
+| `TRIP_SEATS` | تم الاستغناء عنه |
+| `SEAT_RESERVATIONS` | غير موجود في التصميم الحالي |
+| `BOOKING_SEATS.trip_seat_id` | تم استبداله بـ `seat_map_seat_id` |
+| `BOOKING_SEATS.seat_price` | السعر على مستوى الرحلة |
+| `TRIP_CANCELLATION_POLICIES.allow_customer_cancellation` | الإلغاء تحدده سياسة الوقت |
+| `COMPLAINT_MESSAGES` | مش مطلوب في التصميم الحالي |
+| `PAYMENT_MESSAGES` | مش مطلوب |
+| `PLATFORM_SETTINGS` | تم استبعاده من التصميم الحالي |
+| Physical Vehicles / Plate Numbers | المشروع يعتمد على Trip-specific Seat Map وليس تسجيل مركبات فعلية |
+
+## 7. Future Roadmap (خارج الـ MVP)
+
+مش ضمن الـ 19 جدول الأساسية، وممكن نرجع لها لاحقًا.
+
+| Feature | Suggested table | Purpose |
+|---|---|---|
+| Waiting List | `WAITING_LIST_ENTRIES` | تنظيم انتظار العملاء على المقاعد |
+| Payment | `PAYMENTS` | تسجيل عمليات الدفع |
+| Refund | `REFUNDS` | تسجيل المبالغ المستردة |
+| Rating | `RATINGS` | تقييم الرحلة |
+| Review | `REVIEWS` | كتابة مراجعة |
+| Company Reply | `COMPANY_REPLIES` | رد الشركة على المراجعات |
+
+الـ Rating والـ Review والـ Company Reply ظهروا في الرسم اليدوي، لكنهم مش من جداول الـ MVP الحالية. لو بقوا أساسيين، هنضيفهم بعلاقاتهم بشكل مستقل.
+
+## 8. Final MVP Tables Inventory (19 tables)
+
+| # | Table | الوصف |
+|---|---|---|
+| 1 | ROLES | أنواع الحسابات |
+| 2 | USERS | بيانات الحسابات |
+| 3 | COMPANIES | بيانات الشركات |
+| 4 | COMPANY_BRANCHES | فروع الشركات |
+| 5 | COMPANY_ADMINS | ربط Admin بالشركة |
+| 6 | DRIVER_MANAGEMENT | ربط Driver بالشركة |
+| 7 | GOVERNORATES | المحافظات |
+| 8 | CENTERS | المراكز |
+| 9 | VEHICLE_TYPES | أنواع المركبات |
+| 10 | SEAT_MAPS | خرائط المقاعد |
+| 11 | SEAT_MAP_SEATS | المقاعد داخل الخريطة |
+| 12 | TRIPS | الرحلات |
+| 13 | TRIP_CONFIGURATIONS | خريطة المقاعد المختارة للرحلة |
+| 14 | TRIP_DRIVER_ASSIGNMENTS | تعيين السائقين |
+| 15 | TRIP_CANCELLATION_POLICIES | سياسة إلغاء الرحلة |
+| 16 | BOOKINGS | الحجوزات |
+| 17 | BOOKING_SEATS | المقاعد المختارة في الحجز |
+| 18 | COMPLAINTS | شكاوى العملاء |
+| 19 | NOTIFICATIONS | الإشعارات |
+
+## 9. نقاط لازم نقفلها قبل اعتماد الـ ERD النهائي
+
+| # | الموضوع | القرار المطلوب |
+|---|---|---|
+| 1 | Trip and Branch | هل كل رحلة لازم تتبع فرعًا محددًا؟ لو نعم نضيف `branch_id` في `TRIPS` |
+| 2 | Seat Availability | طريقة منع حجز المقعد مرتين لنفس الرحلة، لأن `seat_map_seat_id` لوحده مش كفاية لعمل Unique Constraint على مستوى الرحلة |
+| 3 | Seat Map Changes | هل نمنع تعديل Seat Map بعد استخدامها في رحلة، ولا نحتاج نسخة ثابتة منها لكل رحلة؟ |
+| 4 | Cancellation | بعد الـ Deadline هل الإلغاء ممنوع، أم مسموح مع خصم/غرامة؟ |
+| 5 | Driver Scheduling | هل ممنوع تعيين السائق في رحلتين مواعيدهما متداخلة؟ |
+| 6 | Driver Information | هل `DRIVER_MANAGEMENT` يفضل بالثلاثة حقول فقط، أم نحتاج بيانات إضافية للسائق؟ |
+| 7 | No-show / Completed | تحديد دورة انتهاء الرحلة وحالة العميل الذي لم يحضر |
+| 8 | Notifications | هل الإشعارات داخل التطبيق فقط في الـ MVP؟ |
+
+**ملاحظتين إضافيتين من المراجعة**
+- `COMPANY_BRANCHES` فيه `governorate_id` و`center_id` مع إن المركز بيحدد المحافظة. ممكن يتسجل فرع بمركز مش تابع لمحافظته؛ الحل إما حذف `governorate_id` أو التحقق من التطابق.
+- `row_number` في `SEAT_MAP_SEATS` كلمة محجوزة في MySQL 8.0.
+
+## 10. الخلاصة
+
+التصميم الحالي مبني على 19 جدولًا، وبيفصل بين الحسابات والأدوار والشركات والفروع والسائقين والرحلات والحجوزات وخدمة العملاء.
+
+أهم نقطة في التصميم إننا فصلنا `USERS` عن بيانات الشركة، وفصلنا تعريف المقاعد في `SEAT_MAPS` عن اختيار المقاعد في `BOOKING_SEATS`، مع ربط الرحلة بخريطة المقاعد من خلال `TRIP_CONFIGURATIONS`.
+
+قبل ما نسمي الـ ERD نهائيًا، لازم نقفل خصوصًا مشكلة حجز نفس المقعد في نفس الرحلة بشكل آمن، وعلاقة الرحلة بالفرع. دي بتأثر على صحة قاعدة البيانات.

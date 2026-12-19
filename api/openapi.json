@@ -1,0 +1,1482 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Markob API: Authentication",
+    "version": "0.1.0",
+    "description": "Contract between the Markob app and its backend. The app and the future backend both follow this file; switching from the mock to the real server changes only the base URL.\n\nMock: `npx @stoplight/prism-cli mock api/openapi.json`. Pick a scenario with the header `Prefer: code=403, example=application_pending`.\n\nErrors always use the `Error` shape, and `code` is what the app reads. `message` is for logs and support, not for the UI.\n\nEvery request body rejects unknown fields (422), so a client cannot set `role`, `company_status` or similar. Every password is limited to 128 characters before it is hashed."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:4010",
+      "description": "Local mock (Prism)"
+    },
+    {
+      "url": "https://api.example.com/api/v1",
+      "description": "Real backend, to be replaced"
+    }
+  ],
+  "tags": [
+    {
+      "name": "auth"
+    }
+  ],
+  "paths": {
+    "/auth/register/customer": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "registerCustomer",
+        "summary": "Create a customer account and sign in (R5, R20)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerRegistration"
+              },
+              "examples": {
+                "valid": {
+                  "value": {
+                    "full_name": "منى حسن",
+                    "mobile_number": "+201012345678",
+                    "password": "Markob2026",
+                    "accepted_terms_version": "2026-12-01",
+                    "device_name": "Pixel 8"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Account created; the customer is signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                },
+                "examples": {
+                  "created": {
+                    "summary": "New customer",
+                    "value": {
+                      "access_token": "eyJhbGciOiJIUzI1NiJ9.mock-access.signature",
+                      "token_type": "Bearer",
+                      "expires_in": 900,
+                      "refresh_token": "mock-refresh-token-opaque-value",
+                      "refresh_expires_in": 2592000,
+                      "user": {
+                        "id": 1,
+                        "full_name": "منى حسن",
+                        "mobile_number": "+201012345678",
+                        "role": "CUSTOMER",
+                        "company_id": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The number already has an account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "phone_taken": {
+                    "summary": "Number registered before",
+                    "value": {
+                      "code": "PHONE_TAKEN",
+                      "message": "This number already has an account."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "validation_failed": {
+                    "summary": "A field is missing or invalid",
+                    "value": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "Some fields are invalid.",
+                      "fields": {
+                        "password": [
+                          "PASSWORD_TOO_WEAK"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "too_many_attempts": {
+                    "summary": "Rate limit reached",
+                    "value": {
+                      "code": "TOO_MANY_ATTEMPTS",
+                      "message": "Try again later."
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "example": 60
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/register/company": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "registerCompanyAdmin",
+        "summary": "Send a company admin application. No tokens until approved (R7, R22)",
+        "description": "Always creates a new PENDING company, even when the name matches an existing one. More admins for an approved company are added only by platform staff, never through this endpoint.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyRegistration"
+              },
+              "examples": {
+                "valid": {
+                  "value": {
+                    "full_name": "هشام الدلتا",
+                    "mobile_number": "+201112345678",
+                    "password": "Delta2026",
+                    "company_name": "الدلتا ترانس",
+                    "contact_mobile": "+201000000100",
+                    "contact_email": null,
+                    "accepted_terms_version": "2026-12-01"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Application received and waiting for review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationStatus"
+                },
+                "examples": {
+                  "pending": {
+                    "summary": "Under review",
+                    "value": {
+                      "application_status": "PENDING"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The number already has an account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "phone_taken": {
+                    "summary": "Number registered before",
+                    "value": {
+                      "code": "PHONE_TAKEN",
+                      "message": "This number already has an account."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "validation_failed": {
+                    "summary": "A field is missing or invalid",
+                    "value": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "Some fields are invalid.",
+                      "fields": {
+                        "password": [
+                          "PASSWORD_TOO_WEAK"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "too_many_attempts": {
+                    "summary": "Rate limit reached",
+                    "value": {
+                      "code": "TOO_MANY_ATTEMPTS",
+                      "message": "Try again later."
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "example": 60
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/register/company/resubmit": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "resubmitCompanyApplication",
+        "summary": "Edit and resend a rejected application with the same number (R14)",
+        "description": "Needs the number and password, so nobody can change someone else's application. The password is checked first: a wrong one always gives 401, so the status of the account is not revealed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyResubmission"
+              },
+              "examples": {
+                "valid": {
+                  "value": {
+                    "mobile_number": "+201112345678",
+                    "password": "Delta2026",
+                    "company_name": "الدلتا ترانس للنقل",
+                    "contact_mobile": "+201000000100",
+                    "contact_email": "info@delta.example"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Back under review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationStatus"
+                },
+                "examples": {
+                  "pending": {
+                    "summary": "Under review again",
+                    "value": {
+                      "application_status": "PENDING"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong number or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_credentials": {
+                    "summary": "Same answer for both",
+                    "value": {
+                      "code": "INVALID_CREDENTIALS",
+                      "message": "Wrong number or password."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There is no rejected application to resend",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "not_rejected": {
+                    "summary": "Pending or already approved",
+                    "value": {
+                      "code": "APPLICATION_NOT_REJECTED",
+                      "message": "This application cannot be resent."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "validation_failed": {
+                    "summary": "A field is missing or invalid",
+                    "value": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "Some fields are invalid.",
+                      "fields": {
+                        "password": [
+                          "PASSWORD_TOO_WEAK"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "too_many_attempts": {
+                    "summary": "Rate limit reached",
+                    "value": {
+                      "code": "TOO_MANY_ATTEMPTS",
+                      "message": "Try again later."
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "example": 60
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "login",
+        "summary": "Sign in with number and password (R1)",
+        "description": "Pending, rejected and suspended states are returned only after a correct password (R22), and never with tokens. Wrong number and wrong password give the same answer in the same time: the server hashes a dummy password for unknown numbers.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              },
+              "examples": {
+                "valid": {
+                  "value": {
+                    "mobile_number": "+201012345678",
+                    "password": "Markob2026",
+                    "device_name": "Pixel 8"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                },
+                "examples": {
+                  "customer": {
+                    "summary": "Customer",
+                    "value": {
+                      "access_token": "eyJhbGciOiJIUzI1NiJ9.mock-access.signature",
+                      "token_type": "Bearer",
+                      "expires_in": 900,
+                      "refresh_token": "mock-refresh-token-opaque-value",
+                      "refresh_expires_in": 2592000,
+                      "user": {
+                        "id": 1,
+                        "full_name": "منى حسن",
+                        "mobile_number": "+201012345678",
+                        "role": "CUSTOMER",
+                        "company_id": null
+                      }
+                    }
+                  },
+                  "company_admin": {
+                    "summary": "Approved company admin",
+                    "value": {
+                      "access_token": "eyJhbGciOiJIUzI1NiJ9.mock-access.signature",
+                      "token_type": "Bearer",
+                      "expires_in": 900,
+                      "refresh_token": "mock-refresh-token-opaque-value",
+                      "refresh_expires_in": 2592000,
+                      "user": {
+                        "id": 2,
+                        "full_name": "هشام الدلتا",
+                        "mobile_number": "+201112345678",
+                        "role": "COMPANY_ADMIN",
+                        "company_id": 10
+                      }
+                    }
+                  },
+                  "platform_admin": {
+                    "summary": "Platform staff",
+                    "value": {
+                      "access_token": "eyJhbGciOiJIUzI1NiJ9.mock-access.signature",
+                      "token_type": "Bearer",
+                      "expires_in": 900,
+                      "refresh_token": "mock-refresh-token-opaque-value",
+                      "refresh_expires_in": 2592000,
+                      "user": {
+                        "id": 3,
+                        "full_name": "مدير المنصة",
+                        "mobile_number": "+201212345678",
+                        "role": "PLATFORM_ADMIN",
+                        "company_id": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong number or password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_credentials": {
+                    "summary": "Same answer for both",
+                    "value": {
+                      "code": "INVALID_CREDENTIALS",
+                      "message": "Wrong number or password."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Correct password, but the account cannot sign in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "application_pending": {
+                    "summary": "Company application under review",
+                    "value": {
+                      "code": "APPLICATION_PENDING",
+                      "message": "Your application is under review."
+                    }
+                  },
+                  "application_rejected": {
+                    "summary": "Company application rejected, with the reason",
+                    "value": {
+                      "code": "APPLICATION_REJECTED",
+                      "message": "Your application was rejected.",
+                      "rejection_reason": "لم نتمكن من التواصل مع رقم الشركة."
+                    }
+                  },
+                  "account_suspended": {
+                    "summary": "Suspended by the platform",
+                    "value": {
+                      "code": "ACCOUNT_SUSPENDED",
+                      "message": "This account is suspended. Contact support."
+                    }
+                  },
+                  "role_not_supported": {
+                    "summary": "A driver account; drivers have no app (P5)",
+                    "value": {
+                      "code": "ROLE_NOT_SUPPORTED",
+                      "message": "This account cannot use the app."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "validation_failed": {
+                    "summary": "Number in the wrong form",
+                    "value": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "Some fields are invalid.",
+                      "fields": {
+                        "mobile_number": [
+                          "INVALID_FORMAT"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "too_many_attempts": {
+                    "summary": "Rate limit reached",
+                    "value": {
+                      "code": "TOO_MANY_ATTEMPTS",
+                      "message": "Try again later."
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "example": 60
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "refreshSession",
+        "summary": "Swap a refresh token for a new pair (R12)",
+        "description": "Each refresh token works once. Using an old one again means it was copied, so the server cancels the whole session of that device. Exception: within 30 seconds of a rotation, the old token returns the same new pair again, so a reply lost on a bad connection does not sign the user out.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              },
+              "examples": {
+                "valid": {
+                  "value": {
+                    "refresh_token": "mock-refresh-token-opaque-value"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New access and refresh tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                },
+                "examples": {
+                  "refreshed": {
+                    "summary": "Rotated",
+                    "value": {
+                      "access_token": "eyJhbGciOiJIUzI1NiJ9.mock-access.signature",
+                      "token_type": "Bearer",
+                      "expires_in": 900,
+                      "refresh_token": "mock-refresh-token-opaque-value",
+                      "refresh_expires_in": 2592000,
+                      "user": {
+                        "id": 1,
+                        "full_name": "منى حسن",
+                        "mobile_number": "+201012345678",
+                        "role": "CUSTOMER",
+                        "company_id": null
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refresh token unknown, expired, revoked or reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "invalid_refresh_token": {
+                    "summary": "Sign in again",
+                    "value": {
+                      "code": "INVALID_REFRESH_TOKEN",
+                      "message": "Session ended. Sign in again."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is suspended (R16)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "account_suspended": {
+                    "summary": "Suspended while signed in. The app clears tokens and shows the message",
+                    "value": {
+                      "code": "ACCOUNT_SUSPENDED",
+                      "message": "This account is suspended. Contact support."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "too_many_attempts": {
+                    "summary": "Rate limit reached",
+                    "value": {
+                      "code": "TOO_MANY_ATTEMPTS",
+                      "message": "Try again later."
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "example": 60
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "logout",
+        "summary": "Sign out this device only (R13)",
+        "description": "Public on purpose: the refresh token in the body is the credential, so signing out works even after the access token expired, and nothing is refreshed first. The server revokes that token and every token rotated from it on this device.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              },
+              "examples": {
+                "valid": {
+                  "value": {
+                    "refresh_token": "mock-refresh-token-opaque-value"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Signed out, also when the token was already unknown or revoked. The app clears its tokens even if this call fails"
+          }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "getCurrentUser",
+        "summary": "The signed-in user, used when the app opens",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/User"
+                },
+                "examples": {
+                  "customer": {
+                    "summary": "Customer",
+                    "value": {
+                      "id": 1,
+                      "full_name": "منى حسن",
+                      "mobile_number": "+201012345678",
+                      "role": "CUSTOMER",
+                      "company_id": null
+                    }
+                  },
+                  "company_admin": {
+                    "summary": "Company admin",
+                    "value": {
+                      "id": 2,
+                      "full_name": "هشام الدلتا",
+                      "mobile_number": "+201112345678",
+                      "role": "COMPANY_ADMIN",
+                      "company_id": 10
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "Missing or expired access token. The app refreshes once, then signs out",
+                    "value": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Session expired."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is suspended (R16)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "account_suspended": {
+                    "summary": "Suspended while signed in. The app clears tokens and shows the message",
+                    "value": {
+                      "code": "ACCOUNT_SUSPENDED",
+                      "message": "This account is suspended. Contact support."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/password": {
+      "put": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "changePassword",
+        "summary": "Change the password (R3, R15)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Revokes every refresh token of the user except this device's, so a device that may have been compromised is signed out. Wrong current passwords count toward the same limits as login.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              },
+              "examples": {
+                "valid": {
+                  "value": {
+                    "current_password": "Markob2026",
+                    "new_password": "Markob2027"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Changed"
+          },
+          "401": {
+            "description": "No valid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "Missing or expired access token. The app refreshes once, then signs out",
+                    "value": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Session expired."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is suspended (R16)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "account_suspended": {
+                    "summary": "Suspended while signed in. The app clears tokens and shows the message",
+                    "value": {
+                      "code": "ACCOUNT_SUSPENDED",
+                      "message": "This account is suspended. Contact support."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Wrong current password or weak new one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "validation_failed": {
+                    "summary": "The new password is too weak",
+                    "value": {
+                      "code": "VALIDATION_FAILED",
+                      "message": "Some fields are invalid.",
+                      "fields": {
+                        "new_password": [
+                          "PASSWORD_TOO_WEAK"
+                        ]
+                      }
+                    }
+                  },
+                  "wrong_current_password": {
+                    "summary": "Current password does not match",
+                    "value": {
+                      "code": "WRONG_CURRENT_PASSWORD",
+                      "message": "The current password is wrong."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "too_many_attempts": {
+                    "summary": "Rate limit reached",
+                    "value": {
+                      "code": "TOO_MANY_ATTEMPTS",
+                      "message": "Try again later."
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "example": 60
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/account": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "deleteAccount",
+        "summary": "Delete the account after confirming the password (R23)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "Closes the account, removes personal data, keeps past bookings without the name, and cancels every session. Wrong passwords count toward the same limits as login.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountRequest"
+              },
+              "examples": {
+                "valid": {
+                  "value": {
+                    "password": "Markob2026"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "No valid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "Missing or expired access token. The app refreshes once, then signs out",
+                    "value": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Session expired."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Wrong password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "wrong_password": {
+                    "summary": "Password does not match",
+                    "value": {
+                      "code": "WRONG_PASSWORD",
+                      "message": "The password is wrong."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "too_many_attempts": {
+                    "summary": "Rate limit reached",
+                    "value": {
+                      "code": "TOO_MANY_ATTEMPTS",
+                      "message": "Try again later."
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait",
+                "schema": {
+                  "type": "integer",
+                  "example": 60
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Access token from Session, valid 15 minutes. The server accepts only its own signing algorithm, never `none`, and checks issuer, audience and expiry. Role, company and account status are read from the database on every request (R16), not trusted from the token."
+      }
+    },
+    "schemas": {
+      "PhoneNumber": {
+        "type": "string",
+        "pattern": "^\\+201[0125][0-9]{8}$",
+        "description": "Egyptian mobile in E.164 form. The app normalizes 010..., +20 and Arabic digits before sending.",
+        "example": "+201012345678"
+      },
+      "Password": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 128,
+        "pattern": "^(?=.*[A-Za-z\\u0621-\\u064A])(?=.*[0-9\\u0660-\\u0669]).+$",
+        "description": "At least 8 characters with at least one letter and one digit (R15). Never logged or returned.",
+        "format": "password",
+        "example": "Markob2026"
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "CUSTOMER",
+          "COMPANY_ADMIN",
+          "PLATFORM_ADMIN"
+        ],
+        "description": "DRIVER never appears: login refuses it."
+      },
+      "User": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "full_name",
+          "mobile_number",
+          "role",
+          "company_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          },
+          "full_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150,
+            "example": "منى حسن"
+          },
+          "mobile_number": {
+            "$ref": "#/components/schemas/PhoneNumber"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "company_id": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true,
+            "description": "Set only for COMPANY_ADMIN",
+            "example": null
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "access_token",
+          "token_type",
+          "expires_in",
+          "refresh_token",
+          "refresh_expires_in",
+          "user"
+        ],
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "JWT, 15 minutes"
+          },
+          "token_type": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "expires_in": {
+            "type": "integer",
+            "description": "Seconds",
+            "example": 900
+          },
+          "refresh_token": {
+            "type": "string",
+            "description": "Opaque, single use, 30 days. Stored on the server only as a hash"
+          },
+          "refresh_expires_in": {
+            "type": "integer",
+            "description": "Seconds",
+            "example": 2592000
+          },
+          "user": {
+            "$ref": "#/components/schemas/User"
+          }
+        }
+      },
+      "ApplicationStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "application_status"
+        ],
+        "properties": {
+          "application_status": {
+            "type": "string",
+            "enum": [
+              "PENDING"
+            ]
+          }
+        }
+      },
+      "CustomerRegistration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "full_name",
+          "mobile_number",
+          "password",
+          "accepted_terms_version"
+        ],
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150,
+            "example": "منى حسن"
+          },
+          "mobile_number": {
+            "$ref": "#/components/schemas/PhoneNumber"
+          },
+          "password": {
+            "$ref": "#/components/schemas/Password"
+          },
+          "accepted_terms_version": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "Version of the terms the user ticked (R24). Must equal the server's current version, otherwise 422",
+            "example": "2026-12-01"
+          },
+          "device_name": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Shown later in a device list",
+            "example": "Pixel 8"
+          }
+        }
+      },
+      "CompanyRegistration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "full_name",
+          "mobile_number",
+          "password",
+          "company_name",
+          "accepted_terms_version"
+        ],
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150,
+            "example": "منى حسن"
+          },
+          "mobile_number": {
+            "$ref": "#/components/schemas/PhoneNumber"
+          },
+          "password": {
+            "$ref": "#/components/schemas/Password"
+          },
+          "company_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150,
+            "example": "الدلتا ترانس"
+          },
+          "contact_mobile": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhoneNumber"
+              }
+            ],
+            "nullable": true
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true
+          },
+          "accepted_terms_version": {
+            "type": "string",
+            "maxLength": 20,
+            "example": "2026-12-01"
+          }
+        }
+      },
+      "CompanyResubmission": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mobile_number",
+          "password",
+          "company_name"
+        ],
+        "properties": {
+          "mobile_number": {
+            "$ref": "#/components/schemas/PhoneNumber"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "company_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 150
+          },
+          "contact_mobile": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PhoneNumber"
+              }
+            ],
+            "nullable": true
+          },
+          "contact_email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true
+          }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "mobile_number",
+          "password"
+        ],
+        "properties": {
+          "mobile_number": {
+            "$ref": "#/components/schemas/PhoneNumber"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Not checked against R15 here, so old passwords still work"
+          },
+          "device_name": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "refresh_token"
+        ],
+        "properties": {
+          "refresh_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "ChangePasswordRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "new_password": {
+            "$ref": "#/components/schemas/Password"
+          }
+        }
+      },
+      "DeleteAccountRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "VALIDATION_FAILED",
+              "PHONE_TAKEN",
+              "INVALID_CREDENTIALS",
+              "APPLICATION_PENDING",
+              "APPLICATION_REJECTED",
+              "APPLICATION_NOT_REJECTED",
+              "ACCOUNT_SUSPENDED",
+              "ROLE_NOT_SUPPORTED",
+              "INVALID_REFRESH_TOKEN",
+              "UNAUTHENTICATED",
+              "WRONG_CURRENT_PASSWORD",
+              "WRONG_PASSWORD",
+              "TOO_MANY_ATTEMPTS",
+              "NOT_FOUND",
+              "INTERNAL_ERROR"
+            ],
+            "description": "What the app reads. Each code maps to one AuthFailure"
+          },
+          "message": {
+            "type": "string",
+            "description": "For logs and support, not for the UI"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Only with VALIDATION_FAILED: field name to error codes"
+          },
+          "rejection_reason": {
+            "type": "string",
+            "description": "Only with APPLICATION_REJECTED"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Dart / Flutter (app-level .gitignore handles build/)
+.dart_tool/
+.packages
+pubspec.lock
+
+# Mock server data (contains user accounts)
+mock_server/data/
+
+# Prism / Node
+node_modules/
+
+# Secrets
+.env
+.env.*
+*.key
+*.pem

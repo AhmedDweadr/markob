@@ -1,0 +1,13 @@
+name: markob_mock_server
+description: Stateful mock of the Markob Authentication API (api/openapi.json).
+publish_to: none
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  crypto: ^3.0.7
+
+dev_dependencies:
+  lints: ^6.1.0
+  test: ^1.29.0
