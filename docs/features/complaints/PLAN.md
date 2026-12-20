@@ -31,7 +31,7 @@
 ### Epic 1: القرار (`epic:complaints-decision`)
 | ID | الـ Issue | بتعتمد على | تخلص لما |
 |---|---|---|---|
-| CPL-01 | قرار Q1 | SUP-12 | القرار مكتوب هنا وفي `M.md` |
+| CPL-01 | قرار Q1 | SUP-12 | القرار مكتوب هنا وفي `plan.md` |
 | CPL-02 | لو «بعدين»: شيل `COMPLAINTS` من `Database.md` وحطه في قسم الـ Roadmap، وباقي الـ Issues «اتأجلت بقرار» | CPL-01 | مكتوب |
 | CPL-03 | لو «MVP»: قفل Q2 وQ3 وكتابة `COMPLAINTS.md` | CPL-01 | اتوافق عليه وقلت «ابدأ» |
 | CPL-04 | لو «MVP»: الـ Contract والـ Mock واختبارات | CPL-03 | Prism و`dart test` |
