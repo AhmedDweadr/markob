@@ -9,12 +9,13 @@ Markob/
   app/                Flutter project (Cubit, Clean Architecture)
   api/openapi.json    API contract (OpenAPI 3.0.3)
   mock_server/        Dart mock server for development
+  plan.md             Project plan: all features, order, and open decisions
   docs/
     API.md            Backend developer guide (all endpoints with JSON)
     GENERAL.md        Project-wide rules and decisions
     Database.md       Database design (19 tables)
     requirements/     Original requirement documents
-    features/auth/    Auth feature specification
+    features/<name>/  Feature spec (<NAME>.md) and plan (PLAN.md)
   design/             Offline UI reference (HTML)
 ```
 
