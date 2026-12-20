@@ -11,6 +11,7 @@
    - Label للتاج: `epic:<name>-<tag>`.
    - كل ايشو فيها `Depends on` بأرقام الايشوهات اللي لازم تخلص قبلها.
 5. ننتقل للفيتشر اللي بعدها.
+6. **الشاشات بتمشي على ملفات الـ UI** اللي في `design/` (`UI-UX.html` و`UI-UX-Dark.html`).
 
 **ليه التقسيم بالبيانات مش بالدور؟** (من الـ PDF) نفس الرحلة العميل بيدوّر عليها، والشركة بتعدّلها، والمنصة بتتابعها. لو قسمنا بالدور، كود الرحلة هيتكرر في 3 أماكن.
 
@@ -23,7 +24,7 @@
 | 0 | `core` (الأساس، مش فيتشر) | `saveToken`، `getToken`، `clearToken`، `mapApiError`، `callPhone`، `openWhatsApp`، والـ Design System، والتنقل، والاعتماديات | | 🟡 جزء اتعمل مع الـ Auth | `docs/features/core/PLAN.md` |
 | 1 | `auth` | `login`، `register`، `restoreSession`، `changePassword`، `logout`. **اتعمل زيادة:** تسجيل مدير شركة، وإعادة التقديم بعد الرفض، وحذف الحساب | البداية، الدخول، إنشاء حساب، نسيت كلمة المرور، تغيير كلمة المرور | ✅ (فاضل تجربة التليفون) | `docs/features/auth/` |
 | 2 | `locations` | `getGovernorates`. ~~`addGovernorate`، `updateGovernorate`، `addCenter`، `updateCenter`~~ اتلغوا: التعديل في الـ DB | اختيار المكان. ~~إدارة المحافظات والمراكز~~ اتلغت | 🟢 ايشوهات #1 لـ #9 | `docs/features/locations/PLAN.md` |
-| 3 | `seat_maps` | `getSeatMaps`، `createSeatMap`، `updateSeatMap` (لو مش مستخدمة). **إضافة:** إيقاف خريطة | قائمة الخرائط، رسم الخريطة (عند المنصة بس) | 🟡 فاضل سؤالين | `docs/features/seat_maps/PLAN.md` |
+| 3 | `seat_maps` | `getSeatMaps`، `createSeatMap`، `updateSeatMap` (لو مش مستخدمة). **إضافة:** إيقاف خريطة | قائمة الخرائط، رسم الخريطة (عند المنصة بس) | 🟡 فاضل سؤال واحد | `docs/features/seat_maps/PLAN.md` |
 | 4 | `trip_search` | `searchTrips`، `filterTrips`، `getTripDetails`. **إضافة:** البحث في محطات المسار | الرئيسية والبحث، النتائج، التصفية | ⬜ | `docs/features/trip_search/PLAN.md` |
 | 5 | `booking` | `toggleSeat`، `submitBooking`، `getMyBookings`، `getBookingDetails`، `cancelMyBooking`. **إضافة:** اختيار محطة الركوب | اختيار المقاعد، مراجعة الطلب، رحلاتي، تفاصيل الحجز | ⬜ | `docs/features/booking/PLAN.md` |
 | 15 | `routes` (جديدة) | حفظ مسار، ومساراتي، واختيار مسار | صفحة المسارات | ⬜ | `docs/features/routes/PLAN.md` |
