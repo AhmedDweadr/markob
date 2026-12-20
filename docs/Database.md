@@ -1,6 +1,6 @@
 # Database Design: Unified Transportation Booking Platform
 
-> نسخة نصية من `docs/requirements/Database_Design_Report.pdf` (21 صفحة)، بنفس محتواها من غير إضافات. التعديلات اللي لسه بنتناقش فيها مش مكتوبة هنا.
+> نسخة نصية من `docs/requirements/Database_Design_Report.pdf` (21 صفحة). **أي قرار بيغيّر الجداول بيتكتب هنا في نفس اليوم** (قرارك 2026-12-20)، ومعلّم بـ «**اتعدّل**» وتاريخه، ومجمّع في قسم 11. اللي لسه بنتناقش فيه مش مكتوب هنا.
 
 ## 1. Database Overview
 
@@ -34,9 +34,9 @@
 - حذف `description` و`address` و`company_status` من `COMPANIES`.
 - بيانات الفروع وعناوينها تكون في `COMPANY_BRANCHES`.
 - حذف `is_active` من `GOVERNORATES` و`CENTERS`.
-- `VEHICLE_TYPES` يحتوي على الـ ID والاسم فقط.
-- `SEAT_MAPS` يحتوي على `seat_map_id` و`vehicle_type_id` و`total_seats`.
-- `TRIP_CONFIGURATIONS` لا يحتوي على `total_seats` لأنه موجود في `SEAT_MAPS`.
+- **اتعدّل 2026-12-20:** `VEHICLE_TYPES` فيه الـ ID والاسم و`is_active`، وكل نوع ليه خريطة واحدة بس، والمقاعد مربوطة بيه على طول.
+- **اتعدّل 2026-12-20:** جدول `SEAT_MAPS` اتشال.
+- عدد المقاعد مش متخزن في أي جدول: بيتحسب من `SEAT_MAP_SEATS`.
 - حذف `TRIP_SEATS`، وعدم إنشاء جدول `SEAT_RESERVATIONS` في التصميم الحالي.
 - `BOOKING_SEATS` يستخدم `seat_map_seat_id` مباشرة، ولا يستخدم `trip_seat_id` أو `seat_price`.
 - عدم وضع `seat_map_seat_id` في جدولين مختلفين لتسجيل الحجز.
@@ -181,9 +181,12 @@ CENTERS (1) → (M) COMPANY_BRANCHES
 | Attribute | Data Type | Key / Constraint | Description |
 |---|---|---|---|
 | `governorate_id` | BIGINT | PK | Governorate ID |
-| `governorate_name` | VARCHAR(100) | UNIQUE | Governorate name |
+| `governorate_name_ar` | VARCHAR(100) | UNIQUE | **اتعدّل 2026-12-20** (كان `governorate_name`). الاسم بالعربي |
+| `governorate_name_en` | VARCHAR(100) | UNIQUE | الاسم بالإنجليزي |
 
 > **معتمد:** مفيش `is_active` حسب التعديل المطلوب.
+>
+> **اتعدّل 2026-12-20:** البيانات بتتحط وتتعدل في الـ DB مباشرة، ومفيش إضافة ولا تعديل من التطبيق. المسح ممنوع لو مستخدمة (`ON DELETE RESTRICT`)، وتعديل الاسم مسموح. والـ API بيرجّع اسم واحد حسب `Accept-Language`.
 
 **Relationships**
 ```
@@ -198,9 +201,12 @@ GOVERNORATES (1) → (M) COMPANY_BRANCHES
 |---|---|---|---|
 | `center_id` | BIGINT | PK | Center ID |
 | `governorate_id` | BIGINT | FK | Parent governorate |
-| `center_name` | VARCHAR(120) | NOT NULL | Center name |
+| `center_name_ar` | VARCHAR(120) | NOT NULL | **اتعدّل 2026-12-20** (كان `center_name`). الاسم بالعربي |
+| `center_name_en` | VARCHAR(120) | NOT NULL | الاسم بالإنجليزي |
 
-> **تصميم مقترح:** `UNIQUE(governorate_id, center_name)` علشان ما نكررش نفس اسم المركز داخل نفس المحافظة. ومفيش `is_active`.
+> **تصميم مقترح:** `UNIQUE(governorate_id, center_name_ar)` و`UNIQUE(governorate_id, center_name_en)` علشان ما نكررش نفس اسم المركز داخل نفس المحافظة. ومفيش `is_active`.
+>
+> **اتعدّل 2026-12-20:** المراكز الإدارية الرسمية بس، ومفيش قرى ولا مواقف، ومفيش إحداثيات. المسح ممنوع لو مستخدم (`ON DELETE RESTRICT`).
 
 **Relationships**
 ```
@@ -218,36 +224,30 @@ CENTERS (1) → (M) TRIPS (destination)
 | Attribute | Data Type | Key / Constraint | Description |
 |---|---|---|---|
 | `vehicle_type_id` | BIGINT | PK | Vehicle type ID |
-| `name` | VARCHAR(100) | UNIQUE | Vehicle type name |
+| `name` | VARCHAR(100) | UNIQUE | Vehicle type name, وهو كمان اسم الخريطة (مثلًا «ميكروباص 14 راكب») |
+| `is_active` | BOOLEAN | NOT NULL | **اتعدّل 2026-12-20.** الموقوف ما يظهرش في الرحلات الجديدة، والرحلات القديمة تفضل تستخدمه |
 
-**Relationships:** `VEHICLE_TYPES (1) → (M) SEAT_MAPS`
-
-#### 2.10 SEAT_MAPS
-الجدول المسؤول عن تعريف خرائط المقاعد (Seat Maps).
-
-| Attribute | Data Type | Key / Constraint | Description |
-|---|---|---|---|
-| `seat_map_id` | BIGINT | PK | Seat map ID |
-| `vehicle_type_id` | BIGINT | FK | Vehicle type |
-| `total_seats` | SMALLINT | NOT NULL | Total number of seats |
-
-> **معتمد:** مفيش `map_name` أو `description` أو `is_active`.
+> **اتعدّل 2026-12-20:**
+> - النوع وخريطته واحد لواحد، والمقاعد في `SEAT_MAP_SEATS` مربوطة بالنوع على طول.
+> - المنصة بس هي اللي بتضيف الأنواع، من محرر جوه التطبيق.
+> - النوع اللي رحلات بتستخدمه ما يتعدلش ولا يتمسح. أي تغيير = نوع جديد باسم جديد، والقديم يتوقف.
 
 **Relationships**
 ```
-VEHICLE_TYPES (1) → (M) SEAT_MAPS
-SEAT_MAPS (1) → (M) SEAT_MAP_SEATS
-SEAT_MAPS (1) → (M) TRIP_CONFIGURATIONS
+VEHICLE_TYPES (1) → (M) SEAT_MAP_SEATS
+VEHICLE_TYPES (1) → (M) TRIP_CONFIGURATIONS
 ```
-نوع المركبة ممكن يكون ليه أكتر من Seat Map.
+
+#### 2.10 ~~SEAT_MAPS~~
+> **اتشال 2026-12-20.** النوع والخريطة بقوا واحد لواحد، فالجدول ده ما بقاش ليه لازمة. عدد المقاعد بيتحسب من `SEAT_MAP_SEATS`.
 
 #### 2.11 SEAT_MAP_SEATS
-الجدول اللي بيمثل كل مقعد داخل خريطة المقاعد.
+الجدول اللي بيمثل كل مقعد في خريطة نوع المركبة.
 
 | Attribute | Data Type | Key / Constraint | Description |
 |---|---|---|---|
 | `seat_map_seat_id` | BIGINT | PK | Seat ID |
-| `seat_map_id` | BIGINT | FK | Parent seat map |
+| `vehicle_type_id` | BIGINT | FK | **اتعدّل 2026-12-20** (كان `seat_map_id`). نوع المركبة صاحب الخريطة |
 | `seat_number` | VARCHAR(10) | NOT NULL | Seat number |
 | `row_number` | SMALLINT | NULL | Row position |
 | `column_number` | SMALLINT | NULL | Column position |
@@ -256,7 +256,7 @@ SEAT_MAPS (1) → (M) TRIP_CONFIGURATIONS
 
 **Example**
 
-| seat_map_seat_id | seat_map_id | seat_number |
+| seat_map_seat_id | vehicle_type_id | seat_number |
 |---|---|---|
 | 1 | 5 | A1 |
 | 2 | 5 | A2 |
@@ -265,11 +265,12 @@ SEAT_MAPS (1) → (M) TRIP_CONFIGURATIONS
 
 **Relationships**
 ```
-SEAT_MAPS (1) → (M) SEAT_MAP_SEATS
+VEHICLE_TYPES (1) → (M) SEAT_MAP_SEATS
 SEAT_MAP_SEATS (1) → (M) BOOKING_SEATS
+SEAT_MAP_SEATS (1) → (M) TRIP_BLOCKED_SEATS
 ```
 
-> **تصميم مقترح:** `UNIQUE(seat_map_id, seat_number)` عشان رقم المقعد ما يتكررش في نفس الخريطة.
+> **تصميم مقترح:** `UNIQUE(vehicle_type_id, seat_number)` عشان رقم المقعد ما يتكررش في نفس الخريطة.
 >
 > **ملاحظة مهمة:** `row_number` كلمة محجوزة في MySQL 8.0، فلازم تتكتب بين backticks في الـ SQL أو يتغير اسمها (مثلًا `seat_row`). الاسم في التصميم متساب زي ما هو لحد قرارك.
 
@@ -313,23 +314,39 @@ TRIPS (1) → (0..1) TRIP_CANCELLATION_POLICIES
 > **غير محسوم:** هل الرحلة نفسها لازم ترتبط بفرع معين عن طريق `branch_id`؟ حاليًا الرحلة مربوطة بالشركة مباشرة.
 
 #### 2.13 TRIP_CONFIGURATIONS
-الجدول ده بيربط كل رحلة بخريطة المقاعد اللي هتستخدمها.
+الجدول ده بيربط كل رحلة بنوع المركبة (وخريطته) اللي هتستخدمه.
 
 | Attribute | Data Type | Key / Constraint | Description |
 |---|---|---|---|
 | `trip_configuration_id` | BIGINT | PK | Configuration ID |
 | `trip_id` | BIGINT | FK, UNIQUE | Related trip |
-| `seat_map_id` | BIGINT | FK | Selected seat map |
+| `vehicle_type_id` | BIGINT | FK | **اتعدّل 2026-12-20** (كان `seat_map_id`). نوع المركبة، والخريطة بتيجي معاه |
 
-**ليه شيلنا `total_seats`؟** لأن العدد موجود في `SEAT_MAPS.total_seats`، ونقدر نوصله من خلال `seat_map_id` من غير تكرار.
+**ليه مفيش `total_seats`؟** لأن العدد بيتحسب من `SEAT_MAP_SEATS` بتاعة نوع المركبة، والمتاح للحجز = المقاعد اللي `is_bookable` ناقص المقفولة في `TRIP_BLOCKED_SEATS`.
 
 **Relationships**
 ```
 TRIPS (1) → (1) TRIP_CONFIGURATIONS
-SEAT_MAPS (1) → (M) TRIP_CONFIGURATIONS
+VEHICLE_TYPES (1) → (M) TRIP_CONFIGURATIONS
 ```
 
 > **ملاحظة مهمة:** مش مناسب نحط `booking_id` هنا، لأن الرحلة الواحدة عليها حجوزات كتير. العلاقة الصحيحة إن `BOOKINGS` يحتوي على `trip_id`.
+
+#### 2.13.1 TRIP_BLOCKED_SEATS (**جديد 2026-12-20**)
+المقاعد اللي الشركة قفلتها في رحلة معينة، فما تتحجزش فيها بس. الخريطة نفسها ما بتتغيرش.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `trip_id` | BIGINT | FK, PK مع `seat_map_seat_id` | الرحلة |
+| `seat_map_seat_id` | BIGINT | FK | المقعد المقفول |
+
+**Relationships**
+```
+TRIPS (1) → (M) TRIP_BLOCKED_SEATS
+SEAT_MAP_SEATS (1) → (M) TRIP_BLOCKED_SEATS
+```
+
+> المقعد لازم يكون من خريطة نوع المركبة بتاع الرحلة، وما ينفعش يتقفل لو عليه حجز `PENDING` أو `CONFIRMED`. ده بيتأكد منه الخادم.
 
 #### 2.14 TRIP_DRIVER_ASSIGNMENTS
 ربط السائقين بالرحلات، مع الاحتفاظ بتاريخ التعيينات.
@@ -494,13 +511,12 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 7 | GOVERNORATES | CENTERS | `governorate_id` | 1 : M | المحافظة تحتوي على مراكز |
 | 8 | GOVERNORATES | COMPANY_BRANCHES | `governorate_id` | 1 : M | المحافظة فيها فروع شركات |
 | 9 | CENTERS | COMPANY_BRANCHES | `center_id` | 1 : M | المركز فيه فروع شركات |
-| 10 | VEHICLE_TYPES | SEAT_MAPS | `vehicle_type_id` | 1 : M | نوع المركبة له خرائط مقاعد |
-| 11 | SEAT_MAPS | SEAT_MAP_SEATS | `seat_map_id` | 1 : M | الخريطة تحتوي على مقاعد |
+| 10 | VEHICLE_TYPES | SEAT_MAP_SEATS | `vehicle_type_id` | 1 : M | نوع المركبة ليه مقاعد خريطته (**اتعدّل 2026-12-20**) |
 | 12 | COMPANIES | TRIPS | `company_id` | 1 : M | الشركة تنشئ رحلات |
 | 13 | CENTERS | TRIPS | `origin_center_id` | 1 : M | المركز كنقطة انطلاق |
 | 14 | CENTERS | TRIPS | `destination_center_id` | 1 : M | المركز كنقطة وصول |
 | 15 | TRIPS | TRIP_CONFIGURATIONS | `trip_id` | 1 : 1 | لكل رحلة Configuration واحدة |
-| 16 | SEAT_MAPS | TRIP_CONFIGURATIONS | `seat_map_id` | 1 : M | الخريطة تستخدم في رحلات متعددة |
+| 16 | VEHICLE_TYPES | TRIP_CONFIGURATIONS | `vehicle_type_id` | 1 : M | النوع بيستخدم في رحلات متعددة (**اتعدّل 2026-12-20**) |
 | 17 | TRIPS | TRIP_DRIVER_ASSIGNMENTS | `trip_id` | 1 : M | الرحلة لها سجل تعيينات |
 | 18 | DRIVER_MANAGEMENT | TRIP_DRIVER_ASSIGNMENTS | `driver_id` | 1 : M | السائق له تعيينات متعددة |
 | 19 | TRIPS | TRIP_CANCELLATION_POLICIES | `trip_id` | 1 : 0..1 | سياسة إلغاء واحدة كحد أقصى |
@@ -511,6 +527,8 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 24 | USERS | COMPLAINTS | `customer_id` | 1 : M | العميل يقدم شكاوى متعددة |
 | 25 | USERS | NOTIFICATIONS | `user_id` | 1 : M | المستخدم يستقبل إشعارات متعددة |
 | 26 | BOOKINGS | NOTIFICATIONS | `related_booking_id` | 0..1 : M | إشعار ممكن يرتبط بحجز (اختياري) |
+| 28 | TRIPS | TRIP_BLOCKED_SEATS | `trip_id` | 1 : M | المقاعد المقفولة في الرحلة (**جديد 2026-12-20**) |
+| 29 | SEAT_MAP_SEATS | TRIP_BLOCKED_SEATS | `seat_map_seat_id` | 1 : M | المقعد ممكن يتقفل في رحلات كتير (**جديد 2026-12-20**) |
 | 27 | TRIPS | NOTIFICATIONS | `related_trip_id` | 0..1 : M | إشعار ممكن يرتبط برحلة (اختياري) |
 
 ## 4. ERD Structure: How the Tables Connect
@@ -521,8 +539,8 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 |---|---|
 | 4.1 Account & Roles | ROLES، USERS، COMPANY_ADMINS، DRIVER_MANAGEMENT، ويوصلوا بـ COMPANIES |
 | 4.2 Company & Locations | COMPANIES، COMPANY_BRANCHES، GOVERNORATES، CENTERS |
-| 4.3 Vehicle & Seat Map | VEHICLE_TYPES، SEAT_MAPS، SEAT_MAP_SEATS |
-| 4.4 Trips | TRIPS، TRIP_CONFIGURATIONS، TRIP_DRIVER_ASSIGNMENTS، TRIP_CANCELLATION_POLICIES |
+| 4.3 Vehicle & Seat Map | VEHICLE_TYPES، SEAT_MAP_SEATS |
+| 4.4 Trips | TRIPS، TRIP_CONFIGURATIONS، TRIP_BLOCKED_SEATS، TRIP_DRIVER_ASSIGNMENTS، TRIP_CANCELLATION_POLICIES |
 | 4.5 Booking | BOOKINGS، BOOKING_SEATS |
 | 4.6 Customer Support & Notifications | COMPLAINTS، NOTIFICATIONS |
 
@@ -540,13 +558,14 @@ erDiagram
     GOVERNORATES ||--o{ CENTERS : governorate_id
     GOVERNORATES ||--o{ COMPANY_BRANCHES : governorate_id
     CENTERS ||--o{ COMPANY_BRANCHES : center_id
-    VEHICLE_TYPES ||--o{ SEAT_MAPS : vehicle_type_id
-    SEAT_MAPS ||--o{ SEAT_MAP_SEATS : seat_map_id
+    VEHICLE_TYPES ||--o{ SEAT_MAP_SEATS : vehicle_type_id
     COMPANIES ||--o{ TRIPS : company_id
     CENTERS ||--o{ TRIPS : origin_center_id
     CENTERS ||--o{ TRIPS : destination_center_id
     TRIPS ||--|| TRIP_CONFIGURATIONS : trip_id
-    SEAT_MAPS ||--o{ TRIP_CONFIGURATIONS : seat_map_id
+    VEHICLE_TYPES ||--o{ TRIP_CONFIGURATIONS : vehicle_type_id
+    TRIPS ||--o{ TRIP_BLOCKED_SEATS : trip_id
+    SEAT_MAP_SEATS ||--o{ TRIP_BLOCKED_SEATS : seat_map_seat_id
     TRIPS ||--o{ TRIP_DRIVER_ASSIGNMENTS : trip_id
     DRIVER_MANAGEMENT ||--o{ TRIP_DRIVER_ASSIGNMENTS : driver_id
     TRIPS ||--o| TRIP_CANCELLATION_POLICIES : trip_id
@@ -587,7 +606,7 @@ erDiagram
 | `GOVERNORATES.is_active` | تم حذفه |
 | `CENTERS.is_active` | تم حذفه |
 | `SEAT_MAPS.map_name` | مش مطلوب |
-| `TRIP_CONFIGURATIONS.total_seats` | موجود في `SEAT_MAPS` |
+| `TRIP_CONFIGURATIONS.total_seats` | بيتحسب من `SEAT_MAP_SEATS` |
 | `TRIP_SEATS` | تم الاستغناء عنه |
 | `SEAT_RESERVATIONS` | غير موجود في التصميم الحالي |
 | `BOOKING_SEATS.trip_seat_id` | تم استبداله بـ `seat_map_seat_id` |
@@ -626,10 +645,11 @@ erDiagram
 | 7 | GOVERNORATES | المحافظات |
 | 8 | CENTERS | المراكز |
 | 9 | VEHICLE_TYPES | أنواع المركبات |
-| 10 | SEAT_MAPS | خرائط المقاعد |
-| 11 | SEAT_MAP_SEATS | المقاعد داخل الخريطة |
+| 10 | ~~SEAT_MAPS~~ | اتشال 2026-12-20 |
+| 11 | SEAT_MAP_SEATS | مقاعد خريطة نوع المركبة |
 | 12 | TRIPS | الرحلات |
-| 13 | TRIP_CONFIGURATIONS | خريطة المقاعد المختارة للرحلة |
+| 13 | TRIP_CONFIGURATIONS | نوع المركبة المختار للرحلة |
+| 13.1 | TRIP_BLOCKED_SEATS | المقاعد المقفولة في الرحلة (جديد 2026-12-20) |
 | 14 | TRIP_DRIVER_ASSIGNMENTS | تعيين السائقين |
 | 15 | TRIP_CANCELLATION_POLICIES | سياسة إلغاء الرحلة |
 | 16 | BOOKINGS | الحجوزات |
@@ -643,7 +663,7 @@ erDiagram
 |---|---|---|
 | 1 | Trip and Branch | هل كل رحلة لازم تتبع فرعًا محددًا؟ لو نعم نضيف `branch_id` في `TRIPS` |
 | 2 | Seat Availability | طريقة منع حجز المقعد مرتين لنفس الرحلة، لأن `seat_map_seat_id` لوحده مش كفاية لعمل Unique Constraint على مستوى الرحلة |
-| 3 | Seat Map Changes | هل نمنع تعديل Seat Map بعد استخدامها في رحلة، ولا نحتاج نسخة ثابتة منها لكل رحلة؟ |
+| 3 | ~~Seat Map Changes~~ | **اتحسم 2026-12-20:** الخريطة المستخدمة ما تتعدلش ولا تتمسح. التغيير = نوع جديد، والقديم يتوقف |
 | 4 | Cancellation | بعد الـ Deadline هل الإلغاء ممنوع، أم مسموح مع خصم/غرامة؟ |
 | 5 | Driver Scheduling | هل ممنوع تعيين السائق في رحلتين مواعيدهما متداخلة؟ |
 | 6 | Driver Information | هل `DRIVER_MANAGEMENT` يفضل بالثلاثة حقول فقط، أم نحتاج بيانات إضافية للسائق؟ |
@@ -658,6 +678,15 @@ erDiagram
 
 التصميم الحالي مبني على 19 جدولًا، وبيفصل بين الحسابات والأدوار والشركات والفروع والسائقين والرحلات والحجوزات وخدمة العملاء.
 
-أهم نقطة في التصميم إننا فصلنا `USERS` عن بيانات الشركة، وفصلنا تعريف المقاعد في `SEAT_MAPS` عن اختيار المقاعد في `BOOKING_SEATS`، مع ربط الرحلة بخريطة المقاعد من خلال `TRIP_CONFIGURATIONS`.
+أهم نقطة في التصميم إننا فصلنا `USERS` عن بيانات الشركة، وفصلنا تعريف المقاعد في `SEAT_MAP_SEATS` (مربوطة بنوع المركبة) عن اختيار المقاعد في `BOOKING_SEATS`، مع ربط الرحلة بنوع المركبة من خلال `TRIP_CONFIGURATIONS`.
 
 قبل ما نسمي الـ ERD نهائيًا، لازم نقفل خصوصًا مشكلة حجز نفس المقعد في نفس الرحلة بشكل آمن، وعلاقة الرحلة بالفرع. دي بتأثر على صحة قاعدة البيانات.
+
+## 11. سجل التعديلات
+| التاريخ | الجدول | التعديل | المصدر |
+|---|---|---|---|
+| 2026-12-20 | `GOVERNORATES`، `CENTERS` | الاسم بعمودين (عربي وإنجليزي)، والمسح ممنوع لو مستخدم، والتعديل من الـ DB بس، ومفيش إحداثيات | `docs/features/locations/PLAN.md` |
+| 2026-12-20 | `SEAT_MAPS` | اتشال | `docs/features/seat_maps/PLAN.md` |
+| 2026-12-20 | `VEHICLE_TYPES` | `is_active`، والنوع وخريطته واحد لواحد | `docs/features/seat_maps/PLAN.md` |
+| 2026-12-20 | `SEAT_MAP_SEATS`، `TRIP_CONFIGURATIONS` | `seat_map_id` بقى `vehicle_type_id` | `docs/features/seat_maps/PLAN.md` |
+| 2026-12-20 | `TRIP_BLOCKED_SEATS` | جدول جديد للمقاعد اللي الشركة بتقفلها في رحلتها | `docs/features/seat_maps/PLAN.md` |
