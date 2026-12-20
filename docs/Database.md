@@ -249,9 +249,8 @@ VEHICLE_TYPES (1) → (M) TRIP_CONFIGURATIONS
 | `seat_map_seat_id` | BIGINT | PK | Seat ID |
 | `vehicle_type_id` | BIGINT | FK | **اتعدّل 2026-12-20** (كان `seat_map_id`). نوع المركبة صاحب الخريطة |
 | `seat_number` | VARCHAR(10) | NOT NULL | Seat number |
-| `row_number` | SMALLINT | NULL | Row position |
-| `column_number` | SMALLINT | NULL | Column position |
-| `seat_type` | VARCHAR(30) | NULL | Seat category |
+| `seat_row` | SMALLINT | NOT NULL | Row position (اتعدّل 2026-12-20: كان `row_number`) |
+| `seat_col` | SMALLINT | NOT NULL | Column position، من 1 لـ 4 (اتعدّل 2026-12-20: كان `column_number`) |
 | `is_bookable` | BOOLEAN | NOT NULL | Whether seat can be booked |
 
 **Example**
@@ -272,7 +271,7 @@ SEAT_MAP_SEATS (1) → (M) TRIP_BLOCKED_SEATS
 
 > **تصميم مقترح:** `UNIQUE(vehicle_type_id, seat_number)` عشان رقم المقعد ما يتكررش في نفس الخريطة.
 >
-> **ملاحظة مهمة:** `row_number` كلمة محجوزة في MySQL 8.0، فلازم تتكتب بين backticks في الـ SQL أو يتغير اسمها (مثلًا `seat_row`). الاسم في التصميم متساب زي ما هو لحد قرارك.
+> **اتعدّل 2026-12-20:** `row_number` و`column_number` بقوا `seat_row` و`seat_col` (لأن `ROW_NUMBER` محجوزة في MySQL 8.0)، و`seat_type` اتشال لأنه مش مستخدم. أقصى عدد أعمدة 4، والصفوف مرنة، والمنصة بس اللي بتحددهم.
 
 ### Trips
 
@@ -672,7 +671,7 @@ erDiagram
 
 **ملاحظتين إضافيتين من المراجعة**
 - `COMPANY_BRANCHES` فيه `governorate_id` و`center_id` مع إن المركز بيحدد المحافظة. ممكن يتسجل فرع بمركز مش تابع لمحافظته؛ الحل إما حذف `governorate_id` أو التحقق من التطابق.
-- `row_number` في `SEAT_MAP_SEATS` كلمة محجوزة في MySQL 8.0.
+- ~~`row_number` في `SEAT_MAP_SEATS` كلمة محجوزة في MySQL 8.0.~~ اتحلت 2026-12-20: بقى `seat_row`.
 
 ## 10. الخلاصة
 
@@ -690,3 +689,4 @@ erDiagram
 | 2026-12-20 | `VEHICLE_TYPES` | `is_active`، والنوع وخريطته واحد لواحد | `docs/features/seat_maps/PLAN.md` |
 | 2026-12-20 | `SEAT_MAP_SEATS`، `TRIP_CONFIGURATIONS` | `seat_map_id` بقى `vehicle_type_id` | `docs/features/seat_maps/PLAN.md` |
 | 2026-12-20 | `TRIP_BLOCKED_SEATS` | جدول جديد للمقاعد اللي الشركة بتقفلها في رحلتها | `docs/features/seat_maps/PLAN.md` |
+| 2026-12-20 | `SEAT_MAP_SEATS` | `row_number`/`column_number` بقوا `seat_row`/`seat_col` (أقصى 4 أعمدة)، و`seat_type` اتشال | `docs/features/seat_maps/PLAN.md` |
