@@ -67,4 +67,6 @@
 
 **الحالة:** النقاش خلص 2026-12-20، والخطة دي مقفولة.
 
+**على GitHub:** LOC-01 لـ LOC-09 = Issues [#1](https://github.com/AhmedDweadr/markob/issues/1) لـ [#9](https://github.com/AhmedDweadr/markob/issues/9)، بالـ labels `feature:locations` و`epic:locations-data` و`epic:locations-cache`.
+
 تركيب الـ picker في الشاشات مش هنا: بيحصل في الفروع، والمسارات، والرحلات، والبحث.
