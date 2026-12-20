@@ -10,6 +10,7 @@
    - Label للفيتشر: `feature:<name>`.
    - Label للتاج: `epic:<name>-<tag>`.
    - كل ايشو فيها `Depends on` بأرقام الايشوهات اللي لازم تخلص قبلها.
+   - **الايشوهات للـ implementation بس.** تحديث التوثيق (`Database.md`، وملفات الـ spec) بيتعمل وقت النقاش أو في نفس الـ PR بتاع الكود، ومالوش ايشو.
 5. ننتقل للفيتشر اللي بعدها.
 6. **الشاشات بتمشي على ملفات الـ UI** اللي في `design/` (`UI-UX.html` و`UI-UX-Dark.html`).
 
@@ -23,8 +24,8 @@
 |---|---|---|---|---|---|
 | 0 | `core` (الأساس، مش فيتشر) | `saveToken`، `getToken`، `clearToken`، `mapApiError`، `callPhone`، `openWhatsApp`، والـ Design System، والتنقل، والاعتماديات | | 🟡 جزء اتعمل مع الـ Auth | `docs/features/core/PLAN.md` |
 | 1 | `auth` | `login`، `register`، `restoreSession`، `changePassword`، `logout`. **اتعمل زيادة:** تسجيل مدير شركة، وإعادة التقديم بعد الرفض، وحذف الحساب | البداية، الدخول، إنشاء حساب، نسيت كلمة المرور، تغيير كلمة المرور | ✅ (فاضل تجربة التليفون) | `docs/features/auth/` |
-| 2 | `locations` | `getGovernorates`. ~~`addGovernorate`، `updateGovernorate`، `addCenter`، `updateCenter`~~ اتلغوا: التعديل في الـ DB | اختيار المكان. ~~إدارة المحافظات والمراكز~~ اتلغت | 🟢 ايشوهات #1 لـ #9 | `docs/features/locations/PLAN.md` |
-| 3 | `seat_maps` | `getSeatMaps`، `createSeatMap`، `updateSeatMap` (لو مش مستخدمة). **إضافة:** إيقاف خريطة | قائمة الخرائط، رسم الخريطة (عند المنصة بس) | 🟢 ايشوهات #12 لـ #22 | `docs/features/seat_maps/PLAN.md` |
+| 2 | `locations` | `getGovernorates`. ~~`addGovernorate`، `updateGovernorate`، `addCenter`، `updateCenter`~~ اتلغوا: التعديل في الـ DB | اختيار المكان. ~~إدارة المحافظات والمراكز~~ اتلغت | 🟢 ايشوهات #1، #2، #4 لـ #8 | `docs/features/locations/PLAN.md` |
+| 3 | `seat_maps` | `getSeatMaps`، `createSeatMap`، `updateSeatMap` (لو مش مستخدمة). **إضافة:** إيقاف خريطة | قائمة الخرائط، رسم الخريطة (عند المنصة بس) | 🟢 ايشوهات #12 لـ #21 | `docs/features/seat_maps/PLAN.md` |
 | 4 | `trip_search` | `searchTrips`، `filterTrips`، `getTripDetails`. **إضافة:** البحث في محطات المسار | الرئيسية والبحث، النتائج، التصفية | ⬜ | `docs/features/trip_search/PLAN.md` |
 | 5 | `booking` | `toggleSeat`، `submitBooking`، `getMyBookings`، `getBookingDetails`، `cancelMyBooking`. **إضافة:** اختيار محطة الركوب | اختيار المقاعد، مراجعة الطلب، رحلاتي، تفاصيل الحجز | ⬜ | `docs/features/booking/PLAN.md` |
 | 15 | `routes` (جديدة) | حفظ مسار، ومساراتي، واختيار مسار | صفحة المسارات | ⬜ | `docs/features/routes/PLAN.md` |
@@ -97,6 +98,7 @@
 ## 8. سجل التغييرات
 | التاريخ | التغيير |
 |---|---|
+| 2026-12-20 | قفلنا #3 و#9 و#22 لأنها توثيق مش implementation، والقاعدة اتكتبت في قسم 1 |
 | 2026-12-20 | `seat_maps` اتقفلت (14 قرار)، و`SEAT_MAP_SEATS` اتعدّل في `Database.md`، واترفعت ايشوهاتها (#12 لـ #22) |
 | 2026-12-20 | الخطة بقت ماشية على تقسيم `docs/Features.pdf`: 14 فيتشر و`core`، ومعاهم `routes` وموافقة الشركات. فولدرات الـ PLAN اتغيرت أساميها لنفس أسامي الـ PDF، والمسودات اللي برة التقسيم اتنقلت لـ `docs/plans-archive/` |
 | 2026-12-20 | نقاش `seat_maps` و`locations`، واترفعت ايشوهات `locations` (#1 لـ #9) |

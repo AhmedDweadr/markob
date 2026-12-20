@@ -37,7 +37,7 @@
 | الشركة تقفل مقعد عليه حجز | العميل يتشال من غير ما يعرف | الخادم يرفض قفل مقعد عليه حجز `PENDING` أو `CONFIRMED` (يتأكد في `company_trips`) |
 
 ## 5. التاجز (Epics) والايشوهات
-اترفعت على GitHub 2026-12-20: [#12 لـ #22](https://github.com/AhmedDweadr/markob/issues?q=label%3Afeature%3Aseat_maps).
+اترفعت على GitHub 2026-12-20: [#12 لـ #21](https://github.com/AhmedDweadr/markob/issues?q=label%3Afeature%3Aseat_maps).
 
 ### Tag 1: البيانات والـ Contract (`epic:seat-maps-data`)
 | ID | الـ Issue | بتعتمد على | تخلص لما |
@@ -60,6 +60,5 @@
 | SEAT-10 (#19) | شاشة المحرر على نفس شكل `design/UI-UX.html` | SEAT-09، SEAT-06 | اختبارات Widget |
 | SEAT-11 (#20) | إيقاف نوع، و«نوع جديد من ده» يبدأ بنفس المقاعد | SEAT-10 | اختبارات |
 | SEAT-12 (#21) | Live: المنصة تعمل نوع وتوقفه، والشركة ما تشوفش الموقوف | SEAT-04، SEAT-11 | بيعدّي |
-| SEAT-13 (#22) | تحديث `SEAT_MAPS.md` | SEAT-07، SEAT-08، SEAT-12 | الحالة «خلصت» |
 
 قفل المقاعد في الرحلة (S2) مش هنا: بيتعمل في `company_trips`.

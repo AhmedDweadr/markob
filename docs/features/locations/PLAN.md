@@ -53,7 +53,6 @@
 |---|---|---|---|
 | LOC-01 | مراجعة `feature/locations` ودمجه في `main` | | اتدمج، و`flutter test` و`dart test` بيعدّوا على `main` |
 | LOC-02 | استلام قايمة المراكز الرسمية منك، وتحويلها لملف seed بالعربي والإنجليزي | | الملف في الريبو |
-| LOC-03 | `Database.md`: عمودين للاسم، و`ON DELETE RESTRICT`، والتعديل للاسم بس | | مكتوب جنب الجدولين |
 | LOC-04 | الـ Mock يستخدم القايمة الحقيقية بدل البيانات التجريبية | LOC-01، LOC-02 | `dart test` بيعدّي، والـ picker بيعرضها |
 
 ### Tag 2: الحفظ على الجهاز (`epic:locations-cache`)
@@ -63,10 +62,9 @@
 | LOC-06 | الـ Repository: لو المحفوظ أقل من يوم يرجّعه، غير كده يحمّل ويحفظ، ولو مفيش نت يرجّع المحفوظ حتى لو قديم | LOC-05 | اختبار لكل حالة |
 | LOC-07 | `LocationsCubit` والـ picker ما يتغيروش، واختبار إن الطلب بيتبعت مرة واحدة في اليوم | LOC-06 | `flutter test` بيعدّي |
 | LOC-08 | Live: أول فتح بيحمّل، والفتح التاني من غير طلب | LOC-04، LOC-07 | بيعدّي |
-| LOC-09 | تحديث `LOCATIONS.md` بكل قرارات النهارده | LOC-03، LOC-08 | الملف مفيهوش «مفتوح» |
 
 **الحالة:** النقاش خلص 2026-12-20، والخطة دي مقفولة.
 
-**على GitHub:** LOC-01 لـ LOC-09 = Issues [#1](https://github.com/AhmedDweadr/markob/issues/1) لـ [#9](https://github.com/AhmedDweadr/markob/issues/9)، بالـ labels `feature:locations` و`epic:locations-data` و`epic:locations-cache`.
+**على GitHub:** LOC-01 لـ LOC-08 = Issues #1، #2، #4 لـ #8 (LOC-03 كانت #3 واتقفلت لأنها توثيق)، بالـ labels `feature:locations` و`epic:locations-data` و`epic:locations-cache`.
 
 تركيب الـ picker في الشاشات مش هنا: بيحصل في الفروع، والمسارات، والرحلات، والبحث.
