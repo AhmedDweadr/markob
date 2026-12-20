@@ -37,6 +37,7 @@
 - **اتعدّل 2026-12-20:** `VEHICLE_TYPES` فيه الـ ID والاسم و`is_active`، وكل نوع ليه خريطة واحدة بس، والمقاعد مربوطة بيه على طول.
 - **اتعدّل 2026-12-20:** جدول `SEAT_MAPS` اتشال.
 - عدد المقاعد مش متخزن في أي جدول: بيتحسب من `SEAT_MAP_SEATS`.
+- **اتضاف 2026-12-20:** الرحلة ليها مسار بمحطات مرتّبة في `TRIP_STOPS`، واتشال `origin_center_id`/`destination_center_id` من `TRIPS` (البداية/النهاية = أول/آخر محطة).
 - حذف `TRIP_SEATS`، وعدم إنشاء جدول `SEAT_RESERVATIONS` في التصميم الحالي.
 - `BOOKING_SEATS` يستخدم `seat_map_seat_id` مباشرة، ولا يستخدم `trip_seat_id` أو `seat_price`.
 - عدم وضع `seat_map_seat_id` في جدولين مختلفين لتسجيل الحجز.
@@ -282,8 +283,6 @@ SEAT_MAP_SEATS (1) → (M) TRIP_BLOCKED_SEATS
 |---|---|---|---|
 | `trip_id` | BIGINT | PK | Unique trip ID |
 | `company_id` | BIGINT | FK | Company operating the trip |
-| `origin_center_id` | BIGINT | FK | Departure center |
-| `destination_center_id` | BIGINT | FK | Arrival center |
 | `departure_time` | DATETIME | NOT NULL | Departure date and time |
 | `arrival_time` | DATETIME | NOT NULL | Arrival date and time |
 | `price` | DECIMAL(10,2) | NOT NULL | Price per seat |
@@ -294,7 +293,7 @@ SEAT_MAP_SEATS (1) → (M) TRIP_BLOCKED_SEATS
 | `updated_at` | DATETIME | NOT NULL | Last update |
 
 - كل رحلة تابعة لشركة واحدة.
-- كل رحلة لها نقطة انطلاق ونقطة وصول من جدول `CENTERS`.
+- كل رحلة لها مسار بمحطات مرتّبة في `TRIP_STOPS`؛ أول محطة هي الانطلاق وآخر محطة هي الوصول. (`origin_center_id`/`destination_center_id` اتشالوا 2026-12-20)
 - سعر المقعد موجود في الرحلة، ومش محتاجين `seat_price` في `BOOKING_SEATS`.
 - `confirmation_timeout_minutes` بيتحدد على مستوى الرحلة.
 - عند أول Booking Request يتم تسجيل `first_booking_request_at`، وبعدها لا يتم تغيير مدة التأكيد الخاصة بالرحلة.
@@ -302,8 +301,7 @@ SEAT_MAP_SEATS (1) → (M) TRIP_BLOCKED_SEATS
 **Relationships**
 ```
 COMPANIES (1) → (M) TRIPS
-CENTERS (1) → (M) TRIPS (origin_center_id)
-CENTERS (1) → (M) TRIPS (destination_center_id)
+TRIPS (1) → (M) TRIP_STOPS
 TRIPS (1) → (1) TRIP_CONFIGURATIONS
 TRIPS (1) → (M) BOOKINGS
 TRIPS (1) → (M) TRIP_DRIVER_ASSIGNMENTS
@@ -311,6 +309,28 @@ TRIPS (1) → (0..1) TRIP_CANCELLATION_POLICIES
 ```
 
 > **غير محسوم:** هل الرحلة نفسها لازم ترتبط بفرع معين عن طريق `branch_id`؟ حاليًا الرحلة مربوطة بالشركة مباشرة.
+
+#### 2.12.1 TRIP_STOPS (**جديد 2026-12-20**)
+محطات مسار الرحلة بالترتيب. كل محطة مركز من `CENTERS`. أول محطة (`stop_order` الأصغر) هي الانطلاق، وآخرها هي الوصول.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `trip_stop_id` | BIGINT | PK | Stop ID |
+| `trip_id` | BIGINT | FK | الرحلة صاحبة المحطة |
+| `center_id` | BIGINT | FK | المركز (المحافظة بتوصل منه عبر `CENTERS.governorate_id`) |
+| `stop_order` | INT | NOT NULL | ترتيب المحطة على المسار، يبدأ من 1 |
+
+- `UNIQUE(trip_id, stop_order)` و`UNIQUE(trip_id, center_id)`: المحطة ما تتكررش في نفس المسار، والترتيب فريد.
+- البحث سنتر-لـ-سنتر: الرحلة تطابق «من سنتر → إلى سنتر» لو عندها محطتين بنفس السنترين و`stop_order` بتاع «إلى» أكبر من بتاع «من». المطابقة على المحطات الفعلية بس، مفيش قُرب جغرافي (مفيش إحداثيات).
+- المركز بيتخزن بـ `center_id` بس؛ مفيش `governorate_id` هنا لأنه بيتحدد من المركز.
+
+**Relationships**
+```
+TRIPS (1) → (M) TRIP_STOPS
+CENTERS (1) → (M) TRIP_STOPS
+```
+
+> Index مقترح للبحث: `TRIP_STOPS(center_id)`، مع `TRIPS(departure_time, trip_status)`.
 
 #### 2.13 TRIP_CONFIGURATIONS
 الجدول ده بيربط كل رحلة بنوع المركبة (وخريطته) اللي هتستخدمه.
@@ -512,8 +532,8 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 9 | CENTERS | COMPANY_BRANCHES | `center_id` | 1 : M | المركز فيه فروع شركات |
 | 10 | VEHICLE_TYPES | SEAT_MAP_SEATS | `vehicle_type_id` | 1 : M | نوع المركبة ليه مقاعد خريطته (**اتعدّل 2026-12-20**) |
 | 12 | COMPANIES | TRIPS | `company_id` | 1 : M | الشركة تنشئ رحلات |
-| 13 | CENTERS | TRIPS | `origin_center_id` | 1 : M | المركز كنقطة انطلاق |
-| 14 | CENTERS | TRIPS | `destination_center_id` | 1 : M | المركز كنقطة وصول |
+| 13 | TRIPS | TRIP_STOPS | `trip_id` | 1 : M | الرحلة لها محطات مرتّبة (**جديد 2026-12-20**) |
+| 14 | CENTERS | TRIP_STOPS | `center_id` | 1 : M | المركز كمحطة على مسارات الرحلات (**جديد 2026-12-20**) |
 | 15 | TRIPS | TRIP_CONFIGURATIONS | `trip_id` | 1 : 1 | لكل رحلة Configuration واحدة |
 | 16 | VEHICLE_TYPES | TRIP_CONFIGURATIONS | `vehicle_type_id` | 1 : M | النوع بيستخدم في رحلات متعددة (**اتعدّل 2026-12-20**) |
 | 17 | TRIPS | TRIP_DRIVER_ASSIGNMENTS | `trip_id` | 1 : M | الرحلة لها سجل تعيينات |
@@ -539,7 +559,7 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 4.1 Account & Roles | ROLES، USERS، COMPANY_ADMINS، DRIVER_MANAGEMENT، ويوصلوا بـ COMPANIES |
 | 4.2 Company & Locations | COMPANIES، COMPANY_BRANCHES، GOVERNORATES، CENTERS |
 | 4.3 Vehicle & Seat Map | VEHICLE_TYPES، SEAT_MAP_SEATS |
-| 4.4 Trips | TRIPS، TRIP_CONFIGURATIONS، TRIP_BLOCKED_SEATS، TRIP_DRIVER_ASSIGNMENTS، TRIP_CANCELLATION_POLICIES |
+| 4.4 Trips | TRIPS، TRIP_STOPS، TRIP_CONFIGURATIONS، TRIP_BLOCKED_SEATS، TRIP_DRIVER_ASSIGNMENTS، TRIP_CANCELLATION_POLICIES |
 | 4.5 Booking | BOOKINGS، BOOKING_SEATS |
 | 4.6 Customer Support & Notifications | COMPLAINTS، NOTIFICATIONS |
 
@@ -559,8 +579,8 @@ erDiagram
     CENTERS ||--o{ COMPANY_BRANCHES : center_id
     VEHICLE_TYPES ||--o{ SEAT_MAP_SEATS : vehicle_type_id
     COMPANIES ||--o{ TRIPS : company_id
-    CENTERS ||--o{ TRIPS : origin_center_id
-    CENTERS ||--o{ TRIPS : destination_center_id
+    TRIPS ||--o{ TRIP_STOPS : trip_id
+    CENTERS ||--o{ TRIP_STOPS : center_id
     TRIPS ||--|| TRIP_CONFIGURATIONS : trip_id
     VEHICLE_TYPES ||--o{ TRIP_CONFIGURATIONS : vehicle_type_id
     TRIPS ||--o{ TRIP_BLOCKED_SEATS : trip_id
@@ -647,6 +667,7 @@ erDiagram
 | 10 | ~~SEAT_MAPS~~ | اتشال 2026-12-20 |
 | 11 | SEAT_MAP_SEATS | مقاعد خريطة نوع المركبة |
 | 12 | TRIPS | الرحلات |
+| 12.1 | TRIP_STOPS | محطات مسار الرحلة بالترتيب (جديد 2026-12-20) |
 | 13 | TRIP_CONFIGURATIONS | نوع المركبة المختار للرحلة |
 | 13.1 | TRIP_BLOCKED_SEATS | المقاعد المقفولة في الرحلة (جديد 2026-12-20) |
 | 14 | TRIP_DRIVER_ASSIGNMENTS | تعيين السائقين |
@@ -690,3 +711,4 @@ erDiagram
 | 2026-12-20 | `SEAT_MAP_SEATS`، `TRIP_CONFIGURATIONS` | `seat_map_id` بقى `vehicle_type_id` | `docs/features/seat_maps/PLAN.md` |
 | 2026-12-20 | `TRIP_BLOCKED_SEATS` | جدول جديد للمقاعد اللي الشركة بتقفلها في رحلتها | `docs/features/seat_maps/PLAN.md` |
 | 2026-12-20 | `SEAT_MAP_SEATS` | `row_number`/`column_number` بقوا `seat_row`/`seat_col` (أقصى 4 أعمدة)، و`seat_type` اتشال | `docs/features/seat_maps/PLAN.md` |
+| 2026-12-20 | `TRIPS`، `TRIP_STOPS` | اتشال `origin_center_id`/`destination_center_id` من `TRIPS`؛ المسار بقى محطات مرتّبة في جدول `TRIP_STOPS` الجديد | `docs/features/trip_search/PLAN.md` |
