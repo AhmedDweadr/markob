@@ -15,7 +15,7 @@ Markob/
     GENERAL.md        Project-wide rules and decisions
     Database.md       Database design (19 tables)
     requirements/     Original requirement documents
-    features/<name>/  Feature spec (<NAME>.md) and plan (PLAN.md)
+    features/<name>/  Feature spec (<NAME>.md) and plan (PLAN.md), split as in docs/Features.pdf
   design/             Offline UI reference (HTML)
 ```
 
