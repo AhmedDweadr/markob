@@ -162,4 +162,16 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get serverFailure => 'حصلت مشكلة عندنا. حاول تاني.';
+
+  @override
+  String get governorate => 'المحافظة';
+
+  @override
+  String get center => 'المركز';
+
+  @override
+  String get noGovernorates => 'مفيش محافظات لسه';
+
+  @override
+  String get noCenters => 'مفيش مراكز في المحافظة دي لسه';
 }

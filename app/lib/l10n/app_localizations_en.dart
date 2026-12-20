@@ -164,4 +164,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverFailure => 'Something went wrong on our side. Try again.';
+
+  @override
+  String get governorate => 'Governorate';
+
+  @override
+  String get center => 'Center';
+
+  @override
+  String get noGovernorates => 'No governorates yet';
+
+  @override
+  String get noCenters => 'This governorate has no centers yet';
 }

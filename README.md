@@ -15,6 +15,7 @@ Markob/
     Database.md       Database design (19 tables)
     requirements/     Original requirement documents
     features/auth/    Auth feature specification
+    features/locations/ Locations feature specification
   design/             Offline UI reference (HTML)
 ```
 

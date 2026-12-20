@@ -18,16 +18,26 @@ class Store {
 
   static Store open(File file) {
     if (file.existsSync()) {
-      return Store._(file, jsonDecode(file.readAsStringSync()));
+      final store = Store._(file, jsonDecode(file.readAsStringSync()));
+      // A db.json from before the locations feature.
+      if (!store._db.containsKey('governorates')) {
+        store
+          .._seedLocations()
+          ..save();
+      }
+      return store;
     }
     return Store._(file, {'users': [], 'companies': [], 'refresh_tokens': []})
       .._seed()
+      .._seedLocations()
       ..save();
   }
 
   List<Row> get users => _table('users');
   List<Row> get companies => _table('companies');
   List<Row> get refreshTokens => _table('refresh_tokens');
+  List<Row> get governorates => _table('governorates');
+  List<Row> get centers => _table('centers');
 
   Row? userById(int id) => _find(users, 'id', id);
   Row? userByPhone(String phone) => _find(users, 'mobile_number', phone);
@@ -108,5 +118,64 @@ class Store {
     );
     user('+201000000005', 'منى حسن', 'CUSTOMER', status: 'SUSPENDED');
     user('+201000000006', 'علي السائق', 'DRIVER');
+  }
+
+  /// Sample data for testing, not the full official list.
+  void _seedLocations() {
+    _db['governorates'] = <Row>[];
+    _db['centers'] = <Row>[];
+    const data = {
+      ('القاهرة', 'Cairo'): [
+        ('حلوان', 'Helwan'),
+        ('مدينة نصر', 'Nasr City'),
+        ('المعادي', 'Maadi'),
+      ],
+      ('الجيزة', 'Giza'): [
+        ('الجيزة', 'Giza'),
+        ('6 أكتوبر', '6th of October'),
+        ('العياط', 'El Ayyat'),
+        ('البدرشين', 'El Badrashein'),
+      ],
+      ('الإسكندرية', 'Alexandria'): [
+        ('برج العرب', 'Borg El Arab'),
+        ('العامرية', 'El Amreya'),
+      ],
+      ('الدقهلية', 'Dakahlia'): [
+        ('المنصورة', 'Mansoura'),
+        ('طلخا', 'Talkha'),
+        ('ميت غمر', 'Mit Ghamr'),
+        ('السنبلاوين', 'El Senbellawein'),
+      ],
+      ('الشرقية', 'Sharqia'): [
+        ('الزقازيق', 'Zagazig'),
+        ('بلبيس', 'Belbeis'),
+        ('منيا القمح', 'Minya El Qamh'),
+      ],
+      ('أسيوط', 'Asyut'): [
+        ('أسيوط', 'Asyut'),
+        ('ديروط', 'Dairut'),
+        ('منفلوط', 'Manfalut'),
+      ],
+      ('مطروح', 'Matrouh'): [
+        ('مرسى مطروح', 'Marsa Matrouh'),
+        ('العلمين', 'El Alamein'),
+        ('الضبعة', 'El Dabaa'),
+      ],
+      // No centers yet: the app still shows it, with an empty center list.
+      ('الوادي الجديد', 'New Valley'): [],
+    };
+    for (final MapEntry(key: (ar, en), value: centers) in data.entries) {
+      final governorate = _add(governorates, {
+        'governorate_name_ar': ar,
+        'governorate_name_en': en,
+      });
+      for (final (ar, en) in centers) {
+        _add(this.centers, {
+          'governorate_id': governorate['id'],
+          'center_name_ar': ar,
+          'center_name_en': en,
+        });
+      }
+    }
   }
 }

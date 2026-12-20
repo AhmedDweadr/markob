@@ -10,6 +10,7 @@ import 'package:markob/features/auth/data/auth_repository_impl.dart';
 import 'package:markob/features/auth/domain/auth_failure.dart';
 import 'package:markob/features/auth/domain/phone_number.dart';
 import 'package:markob/features/auth/domain/registration.dart';
+import 'package:markob/features/locations/data/locations_repository_impl.dart';
 
 import '../test/support/fakes.dart';
 
@@ -185,5 +186,24 @@ void main() {
       _seed,
     );
     expect(admin.companyId, isNotNull);
+  });
+
+  test('governorates come in both languages with the same ids', () async {
+    final tokens = MemoryTokens();
+    await register(device(tokens));
+    final locations = LocationsRepositoryImpl(
+      createApiClient(
+        baseUrl: _baseUrl,
+        tokens: tokens,
+        events: SessionEvents(),
+      ),
+    );
+
+    final ar = await locations.getGovernorates('ar');
+    final en = await locations.getGovernorates('en');
+
+    final cairo = ar.firstWhere((g) => g.name == 'القاهرة');
+    expect(en.firstWhere((g) => g.name == 'Cairo').id, cairo.id);
+    expect(cairo.centers.map((c) => c.name), contains('حلوان'));
   });
 }

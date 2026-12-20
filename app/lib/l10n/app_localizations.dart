@@ -397,6 +397,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Something went wrong on our side. Try again.'**
   String get serverFailure;
+
+  /// No description provided for @governorate.
+  ///
+  /// In en, this message translates to:
+  /// **'Governorate'**
+  String get governorate;
+
+  /// No description provided for @center.
+  ///
+  /// In en, this message translates to:
+  /// **'Center'**
+  String get center;
+
+  /// No description provided for @noGovernorates.
+  ///
+  /// In en, this message translates to:
+  /// **'No governorates yet'**
+  String get noGovernorates;
+
+  /// No description provided for @noCenters.
+  ///
+  /// In en, this message translates to:
+  /// **'This governorate has no centers yet'**
+  String get noCenters;
 }
 
 class _AppLocalizationsDelegate

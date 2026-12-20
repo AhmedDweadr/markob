@@ -103,6 +103,7 @@ class AuthHandlers {
       'GET /auth/me' => _me,
       'PUT /auth/password' => _changePassword,
       'DELETE /auth/account' => _deleteAccount,
+      'GET /governorates' => _governorates,
       _ => throw const ApiError(404, 'NOT_FOUND', 'No such endpoint.'),
     };
     final body = request.method == 'GET'
@@ -283,6 +284,30 @@ class AuthHandlers {
   Reply _me(HttpRequest request, Json _) {
     final (user, _) = _authenticate(request);
     return (200, _publicUser(user));
+  }
+
+  Reply _governorates(HttpRequest request, Json _) {
+    _authenticate(request);
+    final lang = request.headers.value('accept-language') == 'en' ? 'en' : 'ar';
+    List<Json> sorted(Iterable<Json> items) =>
+        items.toList()
+          ..sort((a, b) => (a['name'] as String).compareTo(b['name']));
+    return (
+      200,
+      sorted(
+        _store.governorates.map(
+          (g) => {
+            'id': g['id'],
+            'name': g['governorate_name_$lang'],
+            'centers': sorted(
+              _store.centers
+                  .where((c) => c['governorate_id'] == g['id'])
+                  .map((c) => {'id': c['id'], 'name': c['center_name_$lang']}),
+            ),
+          },
+        ),
+      ),
+    );
   }
 
   Reply _changePassword(HttpRequest request, Json body) {

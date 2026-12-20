@@ -56,5 +56,9 @@
   "sessionExpired": "Your session ended. Sign in again.",
   "applicationNotRejected": "This application is not rejected, so it cannot be sent again",
   "networkFailure": "No internet connection",
-  "serverFailure": "Something went wrong on our side. Try again."
+  "serverFailure": "Something went wrong on our side. Try again.",
+  "governorate": "Governorate",
+  "center": "Center",
+  "noGovernorates": "No governorates yet",
+  "noCenters": "This governorate has no centers yet"
 }

@@ -49,5 +49,9 @@
   "sessionExpired": "الجلسة خلصت. ادخل تاني.",
   "applicationNotRejected": "الطلب ده مش مرفوض، فمينفعش يتبعت تاني",
   "networkFailure": "مفيش اتصال بالإنترنت",
-  "serverFailure": "حصلت مشكلة عندنا. حاول تاني."
+  "serverFailure": "حصلت مشكلة عندنا. حاول تاني.",
+  "governorate": "المحافظة",
+  "center": "المركز",
+  "noGovernorates": "مفيش محافظات لسه",
+  "noCenters": "مفيش مراكز في المحافظة دي لسه"
 }

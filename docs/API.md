@@ -1,6 +1,6 @@
-# Markob Authentication API
+# Markob API
 
-This document describes every authentication endpoint the Flutter app uses.
+This document describes every endpoint the Flutter app uses: authentication, then locations.
 The backend must return responses in **exactly** this shape so the app works without changes.
 The only thing the app changes is the base URL.
 
@@ -648,6 +648,63 @@ Closes the account, removes personal data, keeps past bookings without the name,
 
 ---
 
+### GET `/governorates` 🔒
+
+**Every governorate with its centers, names in one language (Locations feature)**
+
+Read-only. Governorates and centers are added and edited directly in the database, never through the API.
+
+**Headers:**
+
+| Header | Value |
+|---|---|
+| `Authorization` | `Bearer <access_token>` |
+| `Accept-Language` | `ar` or `en`. Anything else, or no header, means `ar` |
+
+**Response 200:** governorates sorted by name, and the centers inside each one sorted by name. The `id`s are the same in both languages.
+
+`Accept-Language: ar`
+```json
+[
+  {
+    "id": 1,
+    "name": "القاهرة",
+    "centers": [
+      { "id": 1, "name": "حلوان" },
+      { "id": 2, "name": "مدينة نصر" }
+    ]
+  }
+]
+```
+
+`Accept-Language: en`
+```json
+[
+  {
+    "id": 1,
+    "name": "Cairo",
+    "centers": [
+      { "id": 1, "name": "Helwan" },
+      { "id": 2, "name": "Nasr City" }
+    ]
+  }
+]
+```
+
+A governorate with no centers yet comes with `"centers": []`.
+
+**Errors:** `401 UNAUTHENTICATED`, `403 ACCOUNT_SUSPENDED` (same as `GET /auth/me`).
+
+**SQL sketch:**
+```sql
+SELECT g.governorate_id, g.governorate_name_en, c.center_id, c.center_name_en
+FROM GOVERNORATES g
+LEFT JOIN CENTERS c ON c.governorate_id = g.governorate_id
+ORDER BY g.governorate_name_en, c.center_name_en;
+```
+
+---
+
 ## Database changes needed
 
 The current database design (in `docs/Database.md`) needs these additions:
@@ -661,6 +718,8 @@ The current database design (in `docs/Database.md`) needs these additions:
 | Add `terms_accepted_at` and `terms_version` to `USERS` | Legal compliance |
 | Add `DELETED` to `account_status` values | Account deletion |
 | Create `REFRESH_TOKENS` table | Server-side token storage and revocation |
+| Replace `governorate_name` with `governorate_name_ar` and `governorate_name_en` in `GOVERNORATES` | Names in the app language |
+| Replace `center_name` with `center_name_ar` and `center_name_en` in `CENTERS` | Names in the app language |
 
 #### REFRESH_TOKENS table
 

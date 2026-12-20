@@ -181,9 +181,12 @@ CENTERS (1) → (M) COMPANY_BRANCHES
 | Attribute | Data Type | Key / Constraint | Description |
 |---|---|---|---|
 | `governorate_id` | BIGINT | PK | Governorate ID |
-| `governorate_name` | VARCHAR(100) | UNIQUE | Governorate name |
+| `governorate_name_ar` | VARCHAR(100) | UNIQUE | Governorate name in Arabic |
+| `governorate_name_en` | VARCHAR(100) | UNIQUE | Governorate name in English |
 
 > **معتمد:** مفيش `is_active` حسب التعديل المطلوب.
+>
+> **معتمد (2026-12-20):** الاسم بعمودين، عربي وإنجليزي، والـ API بيرجع واحد منهم حسب `Accept-Language`. البيانات بتتحط وتتعدل في قاعدة البيانات مباشرة، ومفيش إضافة أو تعديل من التطبيق. تفاصيل الفيتشر في `docs/features/locations/LOCATIONS.md`.
 
 **Relationships**
 ```
@@ -198,9 +201,10 @@ GOVERNORATES (1) → (M) COMPANY_BRANCHES
 |---|---|---|---|
 | `center_id` | BIGINT | PK | Center ID |
 | `governorate_id` | BIGINT | FK | Parent governorate |
-| `center_name` | VARCHAR(120) | NOT NULL | Center name |
+| `center_name_ar` | VARCHAR(120) | NOT NULL | Center name in Arabic |
+| `center_name_en` | VARCHAR(120) | NOT NULL | Center name in English |
 
-> **تصميم مقترح:** `UNIQUE(governorate_id, center_name)` علشان ما نكررش نفس اسم المركز داخل نفس المحافظة. ومفيش `is_active`.
+> **تصميم مقترح:** `UNIQUE(governorate_id, center_name_ar)` و`UNIQUE(governorate_id, center_name_en)` علشان ما نكررش نفس اسم المركز داخل نفس المحافظة. ومفيش `is_active`.
 
 **Relationships**
 ```

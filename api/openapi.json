@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Markob API: Authentication",
+    "title": "Markob API",
     "version": "0.1.0",
     "description": "Contract between the Markob app and its backend. The app and the future backend both follow this file; switching from the mock to the real server changes only the base URL.\n\nMock: `npx @stoplight/prism-cli mock api/openapi.json`. Pick a scenario with the header `Prefer: code=403, example=application_pending`.\n\nErrors always use the `Error` shape, and `code` is what the app reads. `message` is for logs and support, not for the UI.\n\nEvery request body rejects unknown fields (422), so a client cannot set `role`, `company_status` or similar. Every password is limited to 128 characters before it is hashed."
   },
@@ -18,6 +18,10 @@
   "tags": [
     {
       "name": "auth"
+    },
+    {
+      "name": "locations",
+      "description": "Governorates and their centers. Read-only: the data is managed directly in the database."
     }
   ],
   "paths": {
@@ -1103,6 +1107,130 @@
           }
         }
       }
+    },
+    "/governorates": {
+      "get": {
+        "tags": [
+          "locations"
+        ],
+        "operationId": "getGovernorates",
+        "summary": "Every governorate with its centers, names in one language",
+        "description": "Read-only. Governorates are sorted by name, and so are the centers inside each one. The app shows the centers of the chosen governorate only, so it needs no second request.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "required": false,
+            "description": "Language of every `name` in the reply. Anything else, or no header, means `ar`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ar",
+                "en"
+              ],
+              "default": "ar"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All governorates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Governorate"
+                  }
+                },
+                "examples": {
+                  "ar": {
+                    "summary": "Accept-Language: ar",
+                    "value": [
+                      {
+                        "id": 1,
+                        "name": "القاهرة",
+                        "centers": [
+                          {
+                            "id": 1,
+                            "name": "حلوان"
+                          },
+                          {
+                            "id": 2,
+                            "name": "مدينة نصر"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "en": {
+                    "summary": "Accept-Language: en",
+                    "value": [
+                      {
+                        "id": 1,
+                        "name": "Cairo",
+                        "centers": [
+                          {
+                            "id": 1,
+                            "name": "Helwan"
+                          },
+                          {
+                            "id": 2,
+                            "name": "Nasr City"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "Missing or expired access token. The app refreshes once, then signs out",
+                    "value": {
+                      "code": "UNAUTHENTICATED",
+                      "message": "Session expired."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is suspended (R16)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "account_suspended": {
+                    "summary": "Suspended while signed in. The app clears tokens and shows the message",
+                    "value": {
+                      "code": "ACCOUNT_SUSPENDED",
+                      "message": "This account is suspended. Contact support."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1474,6 +1602,52 @@
           "rejection_reason": {
             "type": "string",
             "description": "Only with APPLICATION_REJECTED"
+          }
+        }
+      },
+      "Center": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "description": "In the language asked for with Accept-Language"
+          }
+        },
+        "description": "A center (CENTERS row) inside a governorate"
+      },
+      "Governorate": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "centers"
+        ],
+        "additionalProperties": false,
+        "description": "A governorate (GOVERNORATES row) with its centers",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string",
+            "description": "In the language asked for with Accept-Language"
+          },
+          "centers": {
+            "type": "array",
+            "description": "Sorted by name",
+            "items": {
+              "$ref": "#/components/schemas/Center"
+            }
           }
         }
       }

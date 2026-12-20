@@ -18,10 +18,19 @@ class Contract {
   static final Json _spec =
       jsonDecode(File('../api/openapi.json').readAsStringSync()) as Json;
 
-  static Json example(String path, String method, int status, String name) {
+  static Json example(String path, String method, int status, String name) =>
+      exampleValue(path, method, status, name) as Json;
+
+  /// For an example that is not an object, like the governorates array.
+  static Object exampleValue(
+    String path,
+    String method,
+    int status,
+    String name,
+  ) {
     final response = _spec['paths'][path][method]['responses']['$status'];
     final examples = response['content']['application/json']['examples'];
-    return examples[name]['value'] as Json;
+    return examples[name]['value'] as Object;
   }
 
   static List<String> exampleNames(String path, String method, int status) {
@@ -35,7 +44,7 @@ class Reply {
   const Reply(this.status, [this.body]);
 
   final int status;
-  final Json? body;
+  final Object? body;
 }
 
 /// Answers requests in memory and remembers what was sent.
