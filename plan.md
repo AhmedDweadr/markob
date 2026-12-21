@@ -38,7 +38,7 @@
 | 12 | `monitoring` | `getOverview`، `getAllTrips`، `getAllBookings` | نظرة عامة، كل الرحلات، كل الحجوزات | ⬜ | `docs/features/monitoring/PLAN.md` |
 | 13 | `notifications` | `getNotifications`، `markNotificationRead` | الإشعارات | ⬜ | `docs/features/notifications/PLAN.md` |
 | 14 | `support` | `getSupportNumber`، `updateSupportNumber` | زرار «تواصل معنا»، إعدادات المنصة | ⬜ | `docs/features/support/PLAN.md` |
-| 16 | `waiting_list` | `joinWaitingList`، `getWaitingList`. **إضافة:** ترقية أول واحد في الانتظار لما مقعد يتحرّر، وإنشاء رحلات من الانتظار | قائمة الانتظار | ⬜ (اتضافت للنطاق 2026-12-21، تتناقش بعد booking) | `docs/features/waiting_list/PLAN.md` |
+| 16 | `waiting_list` | `joinWaitingList`، `getWaitingList`. **إضافة:** ترقية بالترتيب لما مقعد يتحرّر، والتوزيع لما الشركة تنزّل عربية | قائمة الانتظار | 🟢 النقاش خلص 2026-12-21، ايشوهات #48–#56 | `docs/features/waiting_list/PLAN.md` |
 | بعدين | `ratings` | `rateTrip`، `getRatings` | | ⏸ قواعدها مش متحددة | `docs/features/ratings/PLAN.md` |
 
 الـ PLAN بتاع أي فيتشر لسه ما اتناقشتش مسودة، وهتتكتب من جديد في نقاشها.
@@ -47,7 +47,7 @@
 
 **ترتيب البناء (من الـ PDF):** `core`، وبعدها `auth`، وبعدها `locations`، وبعدها `trip_search`، وبعدها `seat_maps`، وبعدها `booking`. وبعدهم فيتشرز الشركة، وفي الآخر المنصة. كل فيتشر محتاجة اللي قبلها بس.
 
-**ترتيب النقاش:** `locations` ✓، `seat_maps` ✓، `trip_search` ✓، وبعدها `booking` (شغال دلوقتي)، وبعدها `waiting_list` (اتضافت للنطاق 2026-12-21)، وبعدها الباقي بالترتيب اللي في الجدول.
+**ترتيب النقاش:** `locations` ✓، `seat_maps` ✓، `trip_search` ✓، `booking` ✓، `waiting_list` ✓، وبعدها الباقي بالترتيب اللي في الجدول.
 
 **مكان `routes`:** قبل `company_trips`، لأن الرحلة هي اللي بتستخدم المسار.
 
@@ -101,6 +101,7 @@
 ## 8. سجل التغييرات
 | التاريخ | التغيير |
 |---|---|
+| 2026-12-21 | نقاش `waiting_list` خلص: الدخول بالسؤال وبعدد مقاعد (حد 3 رحلات)، الترقية بالترتيب (كامل تلقائي/ناقص عرض نص ساعة)، نزول عربية = توزيع بالترتيب، التصفير بعد الميعاد، وجدول `WAITING_LIST_ENTRIES`. واترفعت 9 ايشوهات (#48–#56) |
 | 2026-12-21 | قرار متقاطع C16: الرحلة بقت تحتها أكتر من عربية بترتيب ملء (كانت خارج النطاق). في `Database.md`: `TRIP_CONFIGURATIONS`→`TRIP_VEHICLES` (M بـ `position`)، والمقاعد والحجز اتربطوا بـ `trip_vehicle_id`. بيلمس `booking`/`trip_search`/`seat_maps`/`company_trips` — إيشوهات booking محتاجة مراجعة |
 | 2026-12-21 | نقاش `booking` خلص: القرارات في `PLAN.md`، وتعديلات `BOOKINGS` و`TRIP_ACTIVE_SEATS` في `Database.md`، وقاعدة Pagination العامة في `GENERAL.md`. واترفعت 15 ايشوهات (#33–#47) |
 | 2026-12-21 | `waiting_list` اتنقلت لجوه النطاق (كانت ⏸ خارج النطاق)، وتتناقش كفيتشر مستقلة بعد `booking`. و`EXPIRED` اتلغت من حالات الحجز (مفيش مهلة) |
