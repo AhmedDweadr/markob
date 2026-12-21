@@ -27,7 +27,7 @@
 | 2 | `locations` | `getGovernorates`. ~~`addGovernorate`، `updateGovernorate`، `addCenter`، `updateCenter`~~ اتلغوا: التعديل في الـ DB | اختيار المكان. ~~إدارة المحافظات والمراكز~~ اتلغت | 🟢 ايشوهات #1، #2، #4 لـ #8 | `docs/features/locations/PLAN.md` |
 | 3 | `seat_maps` | `getSeatMaps`، `createSeatMap`، `updateSeatMap` (لو مش مستخدمة). **إضافة:** إيقاف خريطة | قائمة الخرائط، رسم الخريطة (عند المنصة بس) | 🟢 ايشوهات #12 لـ #21 | `docs/features/seat_maps/PLAN.md` |
 | 4 | `trip_search` | `searchTrips`، `filterTrips`، `getTripDetails`. **إضافة:** البحث في محطات المسار | الرئيسية والبحث، النتائج، التصفية | 🟢 | `docs/features/trip_search/PLAN.md` |
-| 5 | `booking` | `toggleSeat`، `submitBooking`، `getMyBookings`، `getBookingDetails`، `cancelMyBooking`. **إضافة:** اختيار محطة الركوب | اختيار المقاعد، مراجعة الطلب، رحلاتي، تفاصيل الحجز | ⬜ | `docs/features/booking/PLAN.md` |
+| 5 | `booking` | `toggleSeat`، `submitBooking`، `getMyBookings`، `getBookingDetails`، `cancelMyBooking`. **إضافة:** اختيار محطة الركوب | اختيار المقاعد، مراجعة الطلب، رحلاتي، تفاصيل الحجز | 🟢 | `docs/features/booking/PLAN.md` |
 | 15 | `routes` (جديدة) | حفظ مسار، ومساراتي، واختيار مسار | صفحة المسارات | ⬜ | `docs/features/routes/PLAN.md` |
 | 6 | `company_trips` | `getCompanyTrips`، `getCompanyTripDetails`، `createTrip`، `updateTrip`، `duplicateTrip`، `changeTripDriver`، `cancelTrip`. **إضافة:** المسار بالمحطات، وقفل مقاعد في الرحلة | الرحلات، رحلة جديدة أو تعديل، تفاصيل الرحلة، النسخ | ⬜ | `docs/features/company_trips/PLAN.md` |
 | 7 | `company_bookings` | `getCompanyBookings`، `confirmBooking`، `rejectBooking`، `cancelConfirmedBooking`، `markNoShow` | اليوم، الحجوزات | ⬜ | `docs/features/company_bookings/PLAN.md` |
@@ -38,7 +38,7 @@
 | 12 | `monitoring` | `getOverview`، `getAllTrips`، `getAllBookings` | نظرة عامة، كل الرحلات، كل الحجوزات | ⬜ | `docs/features/monitoring/PLAN.md` |
 | 13 | `notifications` | `getNotifications`، `markNotificationRead` | الإشعارات | ⬜ | `docs/features/notifications/PLAN.md` |
 | 14 | `support` | `getSupportNumber`، `updateSupportNumber` | زرار «تواصل معنا»، إعدادات المنصة | ⬜ | `docs/features/support/PLAN.md` |
-| بعدين | `waiting_list` | `joinWaitingList`، `getWaitingList` | | ⏸ قواعدها مش متحددة | `docs/features/waiting_list/PLAN.md` |
+| 16 | `waiting_list` | `joinWaitingList`، `getWaitingList`. **إضافة:** ترقية أول واحد في الانتظار لما مقعد يتحرّر، وإنشاء رحلات من الانتظار | قائمة الانتظار | ⬜ (اتضافت للنطاق 2026-12-21، تتناقش بعد booking) | `docs/features/waiting_list/PLAN.md` |
 | بعدين | `ratings` | `rateTrip`، `getRatings` | | ⏸ قواعدها مش متحددة | `docs/features/ratings/PLAN.md` |
 
 الـ PLAN بتاع أي فيتشر لسه ما اتناقشتش مسودة، وهتتكتب من جديد في نقاشها.
@@ -47,7 +47,7 @@
 
 **ترتيب البناء (من الـ PDF):** `core`، وبعدها `auth`، وبعدها `locations`، وبعدها `trip_search`، وبعدها `seat_maps`، وبعدها `booking`. وبعدهم فيتشرز الشركة، وفي الآخر المنصة. كل فيتشر محتاجة اللي قبلها بس.
 
-**ترتيب النقاش:** `locations` ✓، وبعدها `seat_maps` (شغال دلوقتي)، وبعدها الباقي بالترتيب اللي في الجدول.
+**ترتيب النقاش:** `locations` ✓، `seat_maps` ✓، `trip_search` ✓، وبعدها `booking` (شغال دلوقتي)، وبعدها `waiting_list` (اتضافت للنطاق 2026-12-21)، وبعدها الباقي بالترتيب اللي في الجدول.
 
 **مكان `routes`:** قبل `company_trips`، لأن الرحلة هي اللي بتستخدم المسار.
 
@@ -67,6 +67,7 @@
 | 2026-12-20 | `seat_maps` | المنصة بس هي اللي بتعمل الخرايط، من محرر جوه التطبيق. نوع المركبة وخريطته واحد لواحد، واسم النوع هو اسم الخريطة، وجدول `SEAT_MAPS` اتشال. المقعد المقفول بيظهر للعميل بـ X. الخريطة المستخدمة ما تتعدلش ولا تتمسح، بتتوقف بس. والشركة بتقفل مقاعد في رحلتها |
 | 2026-12-20 | `booking` | المقعد بيتمسك «مستني» لحد ما الشركة ترد: لو وافقت يتحجز، ولو رفضت يتحرر. **ومفيش مهلة دلوقتي:** حالة «الشركة ما ردتش» اتأجلت |
 | 2026-12-20 | `trip_search` | البحث سنتر-لـ-سنتر على محطات المسار الفعلية (مفيش قُرب جغرافي). المسار محطات مرتّبة في `TRIP_STOPS`، واتشال `origin/destination` من `TRIPS`. مدخلات: من/إلى (سنتر) + يوم، إجباريين؛ المنشورة بس تظهر، والكاملة بعلامة؛ التفاصيل بالمسار الكامل وخريطة قراية. مؤجّل: «رحلتك الجاية»، cutoff، البحث بالمحافظة |
+| 2026-12-21 | `booking` | محطة ركوب ونزول على الحجز؛ `TRIP_ACTIVE_SEATS` يمنع التكرار؛ مقعد متاخد = رفض الطلب كله؛ `EXPIRED` اتلغت و`COMPLETED` مؤجّلة؛ الدفع للشركة مباشرة والتأكيد فعل الشركة؛ إلغاء المؤكد لحد الـ deadline بلا غرامة؛ 4 مقاعد/طلب و5 `PENDING` كحد بلا قيد لكل رحلة؛ الموقوف تتلغى طلباته؛ `idempotency_key` و`cancelled_by` |
 
 ## 5. تعارضات بين المستندات
 
@@ -89,7 +90,7 @@
 | C15 | الـ Backend الحقيقي | Laravel | مفتوح | مفتوح | `core` |
 
 ## 6. خارج النطاق دلوقتي
-- الدفع، والشكاوى، وقائمة الانتظار، والتقييمات.
+- الدفع، والشكاوى، والتقييمات. (قائمة الانتظار اتنقلت لجوه النطاق 2026-12-21)
 - حجز جزء من الطريق: المقعد محجوز للرحلة كلها.
 - أكتر من عربية في الرحلة، وتطبيق للسائق، وOTP.
 
@@ -99,6 +100,8 @@
 ## 8. سجل التغييرات
 | التاريخ | التغيير |
 |---|---|
+| 2026-12-21 | نقاش `booking` خلص: القرارات في `PLAN.md`، وتعديلات `BOOKINGS` و`TRIP_ACTIVE_SEATS` في `Database.md`، وقاعدة Pagination العامة في `GENERAL.md`. واترفعت 15 ايشوهات (#33–#47) |
+| 2026-12-21 | `waiting_list` اتنقلت لجوه النطاق (كانت ⏸ خارج النطاق)، وتتناقش كفيتشر مستقلة بعد `booking`. و`EXPIRED` اتلغت من حالات الحجز (مفيش مهلة) |
 | 2026-12-20 | نقاش `trip_search` خلص: القرارات اتكتبت في `PLAN.md` بتاعها، و`TRIP_STOPS` اتضاف و`origin/destination` اتشالوا من `TRIPS` في `Database.md`. واترفعت 10 ايشوهات (#23–#32) |
 | 2026-12-20 | قفلنا #3 و#9 و#22 لأنها توثيق مش implementation، والقاعدة اتكتبت في قسم 1 |
 | 2026-12-20 | `seat_maps` اتقفلت (14 قرار)، و`SEAT_MAP_SEATS` اتعدّل في `Database.md`، واترفعت ايشوهاتها (#12 لـ #22) |

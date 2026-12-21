@@ -36,5 +36,16 @@ The app connects to `http://localhost:4010` by default.
 
 ## For the backend developer
 
-Read `docs/API.md`. It has every endpoint, every JSON shape, every error code,
-and a command to verify your backend against the contract automatically.
+The backend is built from our **documentation and the API contract**, not from
+the GitHub issues. Issues track app-side work; issues labeled `scaffold` are our
+throwaway Dart mock + Prism setup, not backend tasks. Read, in order:
+
+- `api/openapi.json` — the API contract. Your backend must match it exactly.
+- `docs/API.md` — every endpoint, JSON shape and error code, plus a command to
+  verify your backend against the contract automatically.
+- `docs/Database.md` — the database schema and rules.
+- `docs/GENERAL.md` and `docs/features/<name>/PLAN.md` — the agreed decisions and
+  business rules per feature.
+
+`mock_server/` is throwaway development scaffolding that stands in for your
+backend; it is removed once the real backend is ready.

@@ -417,13 +417,16 @@ DRIVER_MANAGEMENT (1) → (M) TRIP_DRIVER_ASSIGNMENTS
 | `booking_id` | BIGINT | PK | Booking ID |
 | `trip_id` | BIGINT | FK | Booked trip |
 | `customer_id` | BIGINT | FK → USERS | Customer account |
+| `boarding_stop_id` | BIGINT | FK → TRIP_STOPS | محطة الركوب (**جديد 2026-12-21**) |
+| `dropoff_stop_id` | BIGINT | FK → TRIP_STOPS | محطة النزول (**جديد 2026-12-21**) |
 | `booking_status` | VARCHAR(20) | NOT NULL | Booking status |
-| `total_amount` | DECIMAL(10,2) | NOT NULL | Total booking amount |
+| `total_amount` | DECIMAL(10,2) | NOT NULL | Total booking amount (تاريخي وقت الحجز) |
+| `idempotency_key` | VARCHAR(80) | UNIQUE مع `customer_id` | منع الحجز المكرر عند إعادة المحاولة (**جديد 2026-12-21**) |
 | `requested_at` | DATETIME | NOT NULL | Booking request time |
 | `decision_at` | DATETIME | NULL | Company decision time |
-| `expires_at` | DATETIME | NULL | Pending expiry time |
 | `cancelled_at` | DATETIME | NULL | Cancellation time |
-| `cancellation_reason` | VARCHAR(255) | NULL | Cancellation reason |
+| `cancelled_by` | VARCHAR(10) | NULL | مين لغى: `CUSTOMER`/`COMPANY`/`SYSTEM` (**جديد 2026-12-21**) |
+| `cancellation_reason` | VARCHAR(255) | NULL | Cancellation reason (اختياري) |
 
 **Booking Statuses**
 
@@ -432,13 +435,17 @@ DRIVER_MANAGEMENT (1) → (M) TRIP_DRIVER_ASSIGNMENTS
 | PENDING | Waiting for company decision |
 | CONFIRMED | Accepted by company |
 | REJECTED | Rejected by company |
-| EXPIRED | Confirmation period ended |
-| CANCELLED | Cancelled |
+| CANCELLED | Cancelled (مين لغى في `cancelled_by`) |
+| COMPLETED | الرحلة اتنفذت (**مؤجّل**: بيتفعّل مع دورة حياة الرحلة) |
+
+> **اتعدّل 2026-12-21:** `EXPIRED` اتشالت ومعاها عمود `expires_at` (مفيش مهلة دلوقتي). `COMPLETED` معرّفة بس مش فعّالة لحد ما نعمل دورة حياة الرحلة.
 
 **Relationships**
 ```
 TRIPS (1) → (M) BOOKINGS
 USERS (Customer) (1) → (M) BOOKINGS
+TRIP_STOPS (1) → (M) BOOKINGS (boarding_stop_id)
+TRIP_STOPS (1) → (M) BOOKINGS (dropoff_stop_id)
 BOOKINGS (1) → (M) BOOKING_SEATS
 ```
 العميل يقدر يعمل حجوزات كتير، والرحلة الواحدة يكون عليها حجوزات كتير.
@@ -471,9 +478,27 @@ SEAT_MAP_SEATS (1) → (M) BOOKING_SEATS
 | 2 | 100 | 16 |
 | 3 | 100 | 17 |
 
-> **ملاحظة مهمة:** `seat_map_seat_id` هو تعريف المقعد داخل قالب Seat Map، والقالب ممكن تستخدمه رحلات متعددة. لذلك منع حجز نفس المقعد مرتين لازم يكون على أساس `trip_id + seat_map_seat_id`. الـ Unique Constraint على `(booking_id, seat_map_seat_id)` يمنع التكرار داخل نفس الحجز فقط. التنفيذ الحالي يحتاج Transaction مع Locking أثناء فحص المقعد وإضافته.
+> **ملاحظة مهمة:** `seat_map_seat_id` هو تعريف المقعد داخل قالب Seat Map، والقالب ممكن تستخدمه رحلات متعددة. فمنع حجز نفس المقعد مرتين لنفس الرحلة لازم يكون على `(trip_id, seat_map_seat_id)`. الـ Unique على `(booking_id, seat_map_seat_id)` يمنع التكرار داخل نفس الحجز بس.
 >
-> **غير محسوم:** هل نضيف `trip_id` إلى `BOOKING_SEATS` مع Constraint يضمن مطابقته لرحلة الحجز، ولا نكتفي بالتحقق والـ Locking من خلال الـ Service Layer؟
+> **اتحسم 2026-12-21:** المنع بيتعمل بجدول مستقل `TRIP_ACTIVE_SEATS(trip_id, seat_map_seat_id)` عليه `UNIQUE`، بيمسك صف لكل مقعد `PENDING` أو `CONFIRMED` ويتمسح لما يتحرر. ده أنضف من إضافة `trip_id` لـ `BOOKING_SEATS`. الإرسال في Transaction مع Lock على صف الرحلة.
+
+#### 2.17.1 TRIP_ACTIVE_SEATS (**جديد 2026-12-21**)
+المقاعد الممسوكة حاليًا في كل رحلة (`PENDING` أو `CONFIRMED`)، عشان نمنع حجز نفس المقعد مرتين حتى تحت التزامن.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `trip_id` | BIGINT | FK, PK مع `seat_map_seat_id` | الرحلة |
+| `seat_map_seat_id` | BIGINT | FK | المقعد الممسوك |
+
+- `UNIQUE(trip_id, seat_map_seat_id)`: نفس المقعد في نفس الرحلة ما يتمسكش مرتين.
+- الصف يتضاف لما المقعد يبقى `PENDING`، ويفضل لو `CONFIRMED`، ويتمسح لما يتحرر (`REJECTED`/`CANCELLED`).
+- الإرسال بيتعمل في Transaction مع Lock على صف الرحلة.
+
+**Relationships**
+```
+TRIPS (1) → (M) TRIP_ACTIVE_SEATS
+SEAT_MAP_SEATS (1) → (M) TRIP_ACTIVE_SEATS
+```
 
 ### Customer Support & Notifications
 
@@ -543,6 +568,10 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 21 | USERS | BOOKINGS | `customer_id` | 1 : M | العميل يعمل حجوزات متعددة |
 | 22 | BOOKINGS | BOOKING_SEATS | `booking_id` | 1 : M | الحجز يحتوي على مقاعد |
 | 23 | SEAT_MAP_SEATS | BOOKING_SEATS | `seat_map_seat_id` | 1 : M | المقعد يظهر في حجوزات رحلات مختلفة |
+| 30 | TRIP_STOPS | BOOKINGS | `boarding_stop_id` | 1 : M | محطة الركوب (**جديد 2026-12-21**) |
+| 31 | TRIP_STOPS | BOOKINGS | `dropoff_stop_id` | 1 : M | محطة النزول (**جديد 2026-12-21**) |
+| 32 | TRIPS | TRIP_ACTIVE_SEATS | `trip_id` | 1 : M | المقاعد الممسوكة حاليًا في الرحلة (**جديد 2026-12-21**) |
+| 33 | SEAT_MAP_SEATS | TRIP_ACTIVE_SEATS | `seat_map_seat_id` | 1 : M | المقعد الممسوك (**جديد 2026-12-21**) |
 | 24 | USERS | COMPLAINTS | `customer_id` | 1 : M | العميل يقدم شكاوى متعددة |
 | 25 | USERS | NOTIFICATIONS | `user_id` | 1 : M | المستخدم يستقبل إشعارات متعددة |
 | 26 | BOOKINGS | NOTIFICATIONS | `related_booking_id` | 0..1 : M | إشعار ممكن يرتبط بحجز (اختياري) |
@@ -560,7 +589,7 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 4.2 Company & Locations | COMPANIES، COMPANY_BRANCHES، GOVERNORATES، CENTERS |
 | 4.3 Vehicle & Seat Map | VEHICLE_TYPES، SEAT_MAP_SEATS |
 | 4.4 Trips | TRIPS، TRIP_STOPS، TRIP_CONFIGURATIONS، TRIP_BLOCKED_SEATS، TRIP_DRIVER_ASSIGNMENTS، TRIP_CANCELLATION_POLICIES |
-| 4.5 Booking | BOOKINGS، BOOKING_SEATS |
+| 4.5 Booking | BOOKINGS، BOOKING_SEATS، TRIP_ACTIVE_SEATS |
 | 4.6 Customer Support & Notifications | COMPLAINTS، NOTIFICATIONS |
 
 - كل حساب له Role واحد. ربط الشركة بالـ Admin أو الـ Driver يتم من خلال جدول منفصل، وليس من `USERS`.
@@ -592,6 +621,10 @@ erDiagram
     USERS ||--o{ BOOKINGS : customer_id
     BOOKINGS ||--o{ BOOKING_SEATS : booking_id
     SEAT_MAP_SEATS ||--o{ BOOKING_SEATS : seat_map_seat_id
+    TRIP_STOPS ||--o{ BOOKINGS : boarding_stop_id
+    TRIP_STOPS ||--o{ BOOKINGS : dropoff_stop_id
+    TRIPS ||--o{ TRIP_ACTIVE_SEATS : trip_id
+    SEAT_MAP_SEATS ||--o{ TRIP_ACTIVE_SEATS : seat_map_seat_id
     USERS ||--o{ COMPLAINTS : customer_id
     USERS ||--o{ NOTIFICATIONS : user_id
     BOOKINGS |o--o{ NOTIFICATIONS : related_booking_id
@@ -603,13 +636,13 @@ erDiagram
 دي أهم عملية في النظام، ولازم تكون واضحة في تصميم قاعدة البيانات.
 
 1. **Customer selects a trip:** العميل يختار الرحلة، وبعدها مقعدًا أو أكتر من الـ Seat Map الخاصة بالرحلة.
-2. **Create Booking Request:** يتم إنشاء سجل في `BOOKINGS` بحالة `PENDING`، وتُضاف المقاعد المختارة في `BOOKING_SEATS`.
-3. **Temporary seat blocking:** النظام يمنع حجز المقاعد نفسها في حجز آخر نشط لنفس الرحلة أثناء انتظار قرار الشركة، عن طريق Transaction وLocking من غير جدول `SEAT_RESERVATIONS`.
+2. **Create Booking Request:** يتم إنشاء سجل في `BOOKINGS` بحالة `PENDING` (مع `boarding_stop_id`/`dropoff_stop_id` و`idempotency_key`)، وتُضاف المقاعد المختارة في `BOOKING_SEATS` (من 1 لـ 4 مقاعد).
+3. **Temporary seat blocking:** يتضاف صف في `TRIP_ACTIVE_SEATS` لكل مقعد، والـ `UNIQUE(trip_id, seat_map_seat_id)` يمنع أي حجز تاني ياخد نفس المقعد، في Transaction مع Lock على صف الرحلة.
 4. **Company Admin decision:** الشركة تراجع الطلب وتختار Confirm أو Reject.
 5. **If Confirmed:** الحالة تبقى `CONFIRMED`، وتظل المقاعد غير متاحة للحجوزات الأخرى.
-6. **If Rejected:** الحالة تبقى `REJECTED`، والمقاعد تصبح متاحة مرة أخرى.
-7. **If timeout expires:** الحالة تبقى `EXPIRED`، والمقاعد تصبح متاحة مرة أخرى.
-8. **Customer cancellation:** العميل يستطيع الإلغاء وفق الموعد النهائي وسياسة الإلغاء المحددة للرحلة.
+6. **If Rejected:** الحالة تبقى `REJECTED`، وصفوف المقاعد تتمسح من `TRIP_ACTIVE_SEATS` فتبقى متاحة.
+7. **مفيش مهلة دلوقتي:** الطلب يفضل `PENDING` لحد ما الشركة ترد أو العميل يلغي (`EXPIRED` اتلغت 2026-12-21).
+8. **Customer cancellation:** العميل يلغي المستني في أي وقت، والمؤكد لحد `cancellation_deadline_at`؛ والإلغاء بيمسح صفوف المقاعد من `TRIP_ACTIVE_SEATS`.
 
 ## 6. Tables Removed from the Current Design
 
@@ -674,6 +707,7 @@ erDiagram
 | 15 | TRIP_CANCELLATION_POLICIES | سياسة إلغاء الرحلة |
 | 16 | BOOKINGS | الحجوزات |
 | 17 | BOOKING_SEATS | المقاعد المختارة في الحجز |
+| 17.1 | TRIP_ACTIVE_SEATS | المقاعد الممسوكة حاليًا في الرحلة لمنع التكرار (جديد 2026-12-21) |
 | 18 | COMPLAINTS | شكاوى العملاء |
 | 19 | NOTIFICATIONS | الإشعارات |
 
@@ -682,9 +716,9 @@ erDiagram
 | # | الموضوع | القرار المطلوب |
 |---|---|---|
 | 1 | Trip and Branch | هل كل رحلة لازم تتبع فرعًا محددًا؟ لو نعم نضيف `branch_id` في `TRIPS` |
-| 2 | Seat Availability | طريقة منع حجز المقعد مرتين لنفس الرحلة، لأن `seat_map_seat_id` لوحده مش كفاية لعمل Unique Constraint على مستوى الرحلة |
+| 2 | ~~Seat Availability~~ | **اتحسم 2026-12-21:** جدول `TRIP_ACTIVE_SEATS` بـ `UNIQUE(trip_id, seat_map_seat_id)` يمنع حجز المقعد مرتين، في Transaction مع Lock |
 | 3 | ~~Seat Map Changes~~ | **اتحسم 2026-12-20:** الخريطة المستخدمة ما تتعدلش ولا تتمسح. التغيير = نوع جديد، والقديم يتوقف |
-| 4 | Cancellation | بعد الـ Deadline هل الإلغاء ممنوع، أم مسموح مع خصم/غرامة؟ |
+| 4 | ~~Cancellation~~ | **اتحسم 2026-12-21:** بعد الـ Deadline الإلغاء ممنوع (مفيش دفع فمفيش غرامة)؛ `cancellation_fee_amount` dormant لحد ما يبقى فيه دفع |
 | 5 | Driver Scheduling | هل ممنوع تعيين السائق في رحلتين مواعيدهما متداخلة؟ |
 | 6 | Driver Information | هل `DRIVER_MANAGEMENT` يفضل بالثلاثة حقول فقط، أم نحتاج بيانات إضافية للسائق؟ |
 | 7 | No-show / Completed | تحديد دورة انتهاء الرحلة وحالة العميل الذي لم يحضر |
@@ -700,7 +734,7 @@ erDiagram
 
 أهم نقطة في التصميم إننا فصلنا `USERS` عن بيانات الشركة، وفصلنا تعريف المقاعد في `SEAT_MAP_SEATS` (مربوطة بنوع المركبة) عن اختيار المقاعد في `BOOKING_SEATS`، مع ربط الرحلة بنوع المركبة من خلال `TRIP_CONFIGURATIONS`.
 
-قبل ما نسمي الـ ERD نهائيًا، لازم نقفل خصوصًا مشكلة حجز نفس المقعد في نفس الرحلة بشكل آمن، وعلاقة الرحلة بالفرع. دي بتأثر على صحة قاعدة البيانات.
+مشكلة حجز نفس المقعد في نفس الرحلة **اتقفلت 2026-12-21** بجدول `TRIP_ACTIVE_SEATS`. فاضل علاقة الرحلة بالفرع، ودي بتأثر على صحة قاعدة البيانات.
 
 ## 11. سجل التعديلات
 | التاريخ | الجدول | التعديل | المصدر |
@@ -712,3 +746,4 @@ erDiagram
 | 2026-12-20 | `TRIP_BLOCKED_SEATS` | جدول جديد للمقاعد اللي الشركة بتقفلها في رحلتها | `docs/features/seat_maps/PLAN.md` |
 | 2026-12-20 | `SEAT_MAP_SEATS` | `row_number`/`column_number` بقوا `seat_row`/`seat_col` (أقصى 4 أعمدة)، و`seat_type` اتشال | `docs/features/seat_maps/PLAN.md` |
 | 2026-12-20 | `TRIPS`، `TRIP_STOPS` | اتشال `origin_center_id`/`destination_center_id` من `TRIPS`؛ المسار بقى محطات مرتّبة في جدول `TRIP_STOPS` الجديد | `docs/features/trip_search/PLAN.md` |
+| 2026-12-21 | `BOOKINGS`، `TRIP_ACTIVE_SEATS` | اتضاف `boarding_stop_id`/`dropoff_stop_id` (FK→`TRIP_STOPS`) و`cancelled_by` و`idempotency_key`؛ اتشال `expires_at` و`EXPIRED` (مفيش مهلة)، واتضافت `COMPLETED` (مؤجّلة)؛ وجدول جديد `TRIP_ACTIVE_SEATS` لمنع حجز المقعد مرتين | `docs/features/booking/PLAN.md` |
