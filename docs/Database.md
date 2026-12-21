@@ -38,6 +38,7 @@
 - **اتعدّل 2026-12-20:** جدول `SEAT_MAPS` اتشال.
 - عدد المقاعد مش متخزن في أي جدول: بيتحسب من `SEAT_MAP_SEATS`.
 - **اتضاف 2026-12-20:** الرحلة ليها مسار بمحطات مرتّبة في `TRIP_STOPS`، واتشال `origin_center_id`/`destination_center_id` من `TRIPS` (البداية/النهاية = أول/آخر محطة).
+- **اتعدّل 2026-12-21:** الرحلة ممكن يكون تحتها **أكتر من عربية** (نسخ من أنواع مركبات)، كل عربية صف في `TRIP_VEHICLES` بترتيب `position`. العربيات تمتلي بالترتيب (عربية 1 تخلص قبل ما 2 تفتح). عشان كده المقاعد اتربطت بالعربية (`trip_vehicle_id`) مش بالرحلة: `TRIP_CONFIGURATIONS` بقى `TRIP_VEHICLES`، و`TRIP_ACTIVE_SEATS` و`TRIP_BLOCKED_SEATS` و`BOOKINGS` بيشيروا لـ `trip_vehicle_id`. (ده توسيع نطاق مقصود، كان في `plan.md` خارج النطاق.) لسه «مفيش مركبات بلوحات» — دي نسخ من نوع مركبة بس.
 - حذف `TRIP_SEATS`، وعدم إنشاء جدول `SEAT_RESERVATIONS` في التصميم الحالي.
 - `BOOKING_SEATS` يستخدم `seat_map_seat_id` مباشرة، ولا يستخدم `trip_seat_id` أو `seat_price`.
 - عدم وضع `seat_map_seat_id` في جدولين مختلفين لتسجيل الحجز.
@@ -236,7 +237,7 @@ CENTERS (1) → (M) TRIPS (destination)
 **Relationships**
 ```
 VEHICLE_TYPES (1) → (M) SEAT_MAP_SEATS
-VEHICLE_TYPES (1) → (M) TRIP_CONFIGURATIONS
+VEHICLE_TYPES (1) → (M) TRIP_VEHICLES
 ```
 
 #### 2.10 ~~SEAT_MAPS~~
@@ -302,7 +303,7 @@ SEAT_MAP_SEATS (1) → (M) TRIP_BLOCKED_SEATS
 ```
 COMPANIES (1) → (M) TRIPS
 TRIPS (1) → (M) TRIP_STOPS
-TRIPS (1) → (1) TRIP_CONFIGURATIONS
+TRIPS (1) → (M) TRIP_VEHICLES
 TRIPS (1) → (M) BOOKINGS
 TRIPS (1) → (M) TRIP_DRIVER_ASSIGNMENTS
 TRIPS (1) → (0..1) TRIP_CANCELLATION_POLICIES
@@ -332,40 +333,46 @@ CENTERS (1) → (M) TRIP_STOPS
 
 > Index مقترح للبحث: `TRIP_STOPS(center_id)`، مع `TRIPS(departure_time, trip_status)`.
 
-#### 2.13 TRIP_CONFIGURATIONS
-الجدول ده بيربط كل رحلة بنوع المركبة (وخريطته) اللي هتستخدمه.
+#### 2.13 TRIP_VEHICLES (**اتعدّل 2026-12-21**، كان `TRIP_CONFIGURATIONS`)
+الرحلة ممكن يكون تحتها أكتر من عربية. كل صف هنا عربية = نسخة من نوع مركبة (وخريطته)، وليها ترتيب (`position`) بيحدد إزاي بتمتلي.
 
 | Attribute | Data Type | Key / Constraint | Description |
 |---|---|---|---|
-| `trip_configuration_id` | BIGINT | PK | Configuration ID |
-| `trip_id` | BIGINT | FK, UNIQUE | Related trip |
-| `vehicle_type_id` | BIGINT | FK | **اتعدّل 2026-12-20** (كان `seat_map_id`). نوع المركبة، والخريطة بتيجي معاه |
+| `trip_vehicle_id` | BIGINT | PK | Vehicle instance ID |
+| `trip_id` | BIGINT | FK | الرحلة |
+| `vehicle_type_id` | BIGINT | FK | نوع المركبة، والخريطة بتيجي معاه |
+| `position` | INT | NOT NULL, UNIQUE مع `trip_id` | ترتيب الملء، يبدأ من 1 |
+| `created_at` | DATETIME | NOT NULL | وقت الإضافة |
 
-**ليه مفيش `total_seats`؟** لأن العدد بيتحسب من `SEAT_MAP_SEATS` بتاعة نوع المركبة، والمتاح للحجز = المقاعد اللي `is_bookable` ناقص المقفولة في `TRIP_BLOCKED_SEATS`.
+- `UNIQUE(trip_id, position)`: الترتيب فريد في الرحلة.
+- **ترتيب الملء:** العربية `position=1` تمتلي بالكامل (كل مقاعدها القابلة للحجز `PENDING` أو `CONFIRMED`) قبل ما اللي بعدها تفتح للحجز. في أي لحظة فيه **عربية واحدة مفتوحة** = أصغر `position` لسه فيها مقعد فاضي.
+- الشركة بتضيف عربية بـ `position` أكبر حتى بعد النشر؛ الجديدة تبقى المفتوحة لما اللي قبلها تمتلي (مرتبط بـ `waiting_list`).
+
+**ليه مفيش `total_seats`؟** عدد كل عربية بيتحسب من `SEAT_MAP_SEATS` بتاعة نوعها، والمتاح فيها = `is_bookable` ناقص المقفول في `TRIP_BLOCKED_SEATS`؛ ومتاح الرحلة = مجموع العربيات.
 
 **Relationships**
 ```
-TRIPS (1) → (1) TRIP_CONFIGURATIONS
-VEHICLE_TYPES (1) → (M) TRIP_CONFIGURATIONS
+TRIPS (1) → (M) TRIP_VEHICLES
+VEHICLE_TYPES (1) → (M) TRIP_VEHICLES
 ```
 
-> **ملاحظة مهمة:** مش مناسب نحط `booking_id` هنا، لأن الرحلة الواحدة عليها حجوزات كتير. العلاقة الصحيحة إن `BOOKINGS` يحتوي على `trip_id`.
+> **ملاحظة مهمة:** المقعد في الحجز بيتعرّف بـ (`trip_vehicle_id`, `seat_map_seat_id`): نفس رقم المقعد في عربيتين مختلفتين مقعدين مختلفين. والرحلة الواحدة عليها حجوزات كتير، فالعلاقة إن `BOOKINGS` فيه `trip_id` و`trip_vehicle_id`.
 
-#### 2.13.1 TRIP_BLOCKED_SEATS (**جديد 2026-12-20**)
-المقاعد اللي الشركة قفلتها في رحلة معينة، فما تتحجزش فيها بس. الخريطة نفسها ما بتتغيرش.
+#### 2.13.1 TRIP_BLOCKED_SEATS (**جديد 2026-12-20**، **اتعدّل 2026-12-21**: بقى على مستوى العربية)
+المقاعد اللي الشركة قفلتها في عربية معينة في الرحلة، فما تتحجزش فيها بس. الخريطة نفسها ما بتتغيرش.
 
 | Attribute | Data Type | Key / Constraint | Description |
 |---|---|---|---|
-| `trip_id` | BIGINT | FK, PK مع `seat_map_seat_id` | الرحلة |
+| `trip_vehicle_id` | BIGINT | FK, PK مع `seat_map_seat_id` | العربية (**اتعدّل 2026-12-21**، كان `trip_id`) |
 | `seat_map_seat_id` | BIGINT | FK | المقعد المقفول |
 
 **Relationships**
 ```
-TRIPS (1) → (M) TRIP_BLOCKED_SEATS
+TRIP_VEHICLES (1) → (M) TRIP_BLOCKED_SEATS
 SEAT_MAP_SEATS (1) → (M) TRIP_BLOCKED_SEATS
 ```
 
-> المقعد لازم يكون من خريطة نوع المركبة بتاع الرحلة، وما ينفعش يتقفل لو عليه حجز `PENDING` أو `CONFIRMED`. ده بيتأكد منه الخادم.
+> المقعد لازم يكون من خريطة نوع مركبة العربية، وما ينفعش يتقفل لو عليه حجز `PENDING` أو `CONFIRMED`. ده بيتأكد منه الخادم.
 
 #### 2.14 TRIP_DRIVER_ASSIGNMENTS
 ربط السائقين بالرحلات، مع الاحتفاظ بتاريخ التعيينات.
@@ -388,6 +395,8 @@ DRIVER_MANAGEMENT (1) → (M) TRIP_DRIVER_ASSIGNMENTS
 ```
 
 > **تصميم مقترح:** سائق حالي واحد فقط لكل رحلة، مع منع تعيين نفس السائق لرحلتين متعارضتين في الوقت.
+>
+> **مفتوح 2026-12-21 (C16):** بعد ما الرحلة بقت تحتها أكتر من عربية، محتمل كل عربية تحتاج سائقها، يعني `TRIP_DRIVER_ASSIGNMENTS` يبقى فيه `trip_vehicle_id` بدل (أو مع) `trip_id`. يتحسم وقت نقاش `company_trips`/`drivers`.
 
 #### 2.15 TRIP_CANCELLATION_POLICIES
 سياسة إلغاء الحجز الخاصة بكل رحلة.
@@ -416,6 +425,7 @@ DRIVER_MANAGEMENT (1) → (M) TRIP_DRIVER_ASSIGNMENTS
 |---|---|---|---|
 | `booking_id` | BIGINT | PK | Booking ID |
 | `trip_id` | BIGINT | FK | Booked trip |
+| `trip_vehicle_id` | BIGINT | FK → TRIP_VEHICLES | العربية اللي الحجز فيها؛ لازم تتبع `trip_id` (**جديد 2026-12-21**). الحجز الواحد كله في عربية واحدة |
 | `customer_id` | BIGINT | FK → USERS | Customer account |
 | `boarding_stop_id` | BIGINT | FK → TRIP_STOPS | محطة الركوب (**جديد 2026-12-21**) |
 | `dropoff_stop_id` | BIGINT | FK → TRIP_STOPS | محطة النزول (**جديد 2026-12-21**) |
@@ -443,6 +453,7 @@ DRIVER_MANAGEMENT (1) → (M) TRIP_DRIVER_ASSIGNMENTS
 **Relationships**
 ```
 TRIPS (1) → (M) BOOKINGS
+TRIP_VEHICLES (1) → (M) BOOKINGS
 USERS (Customer) (1) → (M) BOOKINGS
 TRIP_STOPS (1) → (M) BOOKINGS (boarding_stop_id)
 TRIP_STOPS (1) → (M) BOOKINGS (dropoff_stop_id)
@@ -478,25 +489,25 @@ SEAT_MAP_SEATS (1) → (M) BOOKING_SEATS
 | 2 | 100 | 16 |
 | 3 | 100 | 17 |
 
-> **ملاحظة مهمة:** `seat_map_seat_id` هو تعريف المقعد داخل قالب Seat Map، والقالب ممكن تستخدمه رحلات متعددة. فمنع حجز نفس المقعد مرتين لنفس الرحلة لازم يكون على `(trip_id, seat_map_seat_id)`. الـ Unique على `(booking_id, seat_map_seat_id)` يمنع التكرار داخل نفس الحجز بس.
+> **ملاحظة مهمة:** `seat_map_seat_id` هو تعريف المقعد داخل قالب Seat Map، والقالب ممكن تستخدمه عربيات كتير. فمنع حجز نفس المقعد مرتين في نفس العربية لازم يكون على `(trip_vehicle_id, seat_map_seat_id)`. الـ Unique على `(booking_id, seat_map_seat_id)` يمنع التكرار داخل نفس الحجز بس.
 >
-> **اتحسم 2026-12-21:** المنع بيتعمل بجدول مستقل `TRIP_ACTIVE_SEATS(trip_id, seat_map_seat_id)` عليه `UNIQUE`، بيمسك صف لكل مقعد `PENDING` أو `CONFIRMED` ويتمسح لما يتحرر. ده أنضف من إضافة `trip_id` لـ `BOOKING_SEATS`. الإرسال في Transaction مع Lock على صف الرحلة.
+> **اتحسم 2026-12-21:** المنع بيتعمل بجدول مستقل `TRIP_ACTIVE_SEATS(trip_vehicle_id, seat_map_seat_id)` عليه `UNIQUE`، بيمسك صف لكل مقعد `PENDING` أو `CONFIRMED` ويتمسح لما يتحرر. ده أنضف من إضافة أعمدة لـ `BOOKING_SEATS`. الإرسال في Transaction مع Lock على صف الرحلة (عشان ترتيب ملء العربيات يتسلسل صح).
 
 #### 2.17.1 TRIP_ACTIVE_SEATS (**جديد 2026-12-21**)
-المقاعد الممسوكة حاليًا في كل رحلة (`PENDING` أو `CONFIRMED`)، عشان نمنع حجز نفس المقعد مرتين حتى تحت التزامن.
+المقاعد الممسوكة حاليًا في كل عربية (`PENDING` أو `CONFIRMED`)، عشان نمنع حجز نفس المقعد مرتين حتى تحت التزامن.
 
 | Attribute | Data Type | Key / Constraint | Description |
 |---|---|---|---|
-| `trip_id` | BIGINT | FK, PK مع `seat_map_seat_id` | الرحلة |
+| `trip_vehicle_id` | BIGINT | FK, PK مع `seat_map_seat_id` | العربية (**اتعدّل 2026-12-21**، كان `trip_id`) |
 | `seat_map_seat_id` | BIGINT | FK | المقعد الممسوك |
 
-- `UNIQUE(trip_id, seat_map_seat_id)`: نفس المقعد في نفس الرحلة ما يتمسكش مرتين.
+- `UNIQUE(trip_vehicle_id, seat_map_seat_id)`: نفس المقعد في نفس العربية ما يتمسكش مرتين.
 - الصف يتضاف لما المقعد يبقى `PENDING`، ويفضل لو `CONFIRMED`، ويتمسح لما يتحرر (`REJECTED`/`CANCELLED`).
 - الإرسال بيتعمل في Transaction مع Lock على صف الرحلة.
 
 **Relationships**
 ```
-TRIPS (1) → (M) TRIP_ACTIVE_SEATS
+TRIP_VEHICLES (1) → (M) TRIP_ACTIVE_SEATS
 SEAT_MAP_SEATS (1) → (M) TRIP_ACTIVE_SEATS
 ```
 
@@ -559,8 +570,9 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 12 | COMPANIES | TRIPS | `company_id` | 1 : M | الشركة تنشئ رحلات |
 | 13 | TRIPS | TRIP_STOPS | `trip_id` | 1 : M | الرحلة لها محطات مرتّبة (**جديد 2026-12-20**) |
 | 14 | CENTERS | TRIP_STOPS | `center_id` | 1 : M | المركز كمحطة على مسارات الرحلات (**جديد 2026-12-20**) |
-| 15 | TRIPS | TRIP_CONFIGURATIONS | `trip_id` | 1 : 1 | لكل رحلة Configuration واحدة |
-| 16 | VEHICLE_TYPES | TRIP_CONFIGURATIONS | `vehicle_type_id` | 1 : M | النوع بيستخدم في رحلات متعددة (**اتعدّل 2026-12-20**) |
+| 15 | TRIPS | TRIP_VEHICLES | `trip_id` | 1 : M | الرحلة تحتها عربية أو أكتر بترتيب ملء (**اتعدّل 2026-12-21**) |
+| 16 | VEHICLE_TYPES | TRIP_VEHICLES | `vehicle_type_id` | 1 : M | النوع بيستخدم في عربيات رحلات متعددة |
+| 15.1 | TRIP_VEHICLES | BOOKINGS | `trip_vehicle_id` | 1 : M | العربية عليها حجوزات (**جديد 2026-12-21**) |
 | 17 | TRIPS | TRIP_DRIVER_ASSIGNMENTS | `trip_id` | 1 : M | الرحلة لها سجل تعيينات |
 | 18 | DRIVER_MANAGEMENT | TRIP_DRIVER_ASSIGNMENTS | `driver_id` | 1 : M | السائق له تعيينات متعددة |
 | 19 | TRIPS | TRIP_CANCELLATION_POLICIES | `trip_id` | 1 : 0..1 | سياسة إلغاء واحدة كحد أقصى |
@@ -570,12 +582,12 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 23 | SEAT_MAP_SEATS | BOOKING_SEATS | `seat_map_seat_id` | 1 : M | المقعد يظهر في حجوزات رحلات مختلفة |
 | 30 | TRIP_STOPS | BOOKINGS | `boarding_stop_id` | 1 : M | محطة الركوب (**جديد 2026-12-21**) |
 | 31 | TRIP_STOPS | BOOKINGS | `dropoff_stop_id` | 1 : M | محطة النزول (**جديد 2026-12-21**) |
-| 32 | TRIPS | TRIP_ACTIVE_SEATS | `trip_id` | 1 : M | المقاعد الممسوكة حاليًا في الرحلة (**جديد 2026-12-21**) |
+| 32 | TRIP_VEHICLES | TRIP_ACTIVE_SEATS | `trip_vehicle_id` | 1 : M | المقاعد الممسوكة حاليًا في العربية (**اتعدّل 2026-12-21**) |
 | 33 | SEAT_MAP_SEATS | TRIP_ACTIVE_SEATS | `seat_map_seat_id` | 1 : M | المقعد الممسوك (**جديد 2026-12-21**) |
 | 24 | USERS | COMPLAINTS | `customer_id` | 1 : M | العميل يقدم شكاوى متعددة |
 | 25 | USERS | NOTIFICATIONS | `user_id` | 1 : M | المستخدم يستقبل إشعارات متعددة |
 | 26 | BOOKINGS | NOTIFICATIONS | `related_booking_id` | 0..1 : M | إشعار ممكن يرتبط بحجز (اختياري) |
-| 28 | TRIPS | TRIP_BLOCKED_SEATS | `trip_id` | 1 : M | المقاعد المقفولة في الرحلة (**جديد 2026-12-20**) |
+| 28 | TRIP_VEHICLES | TRIP_BLOCKED_SEATS | `trip_vehicle_id` | 1 : M | المقاعد المقفولة في العربية (**اتعدّل 2026-12-21**) |
 | 29 | SEAT_MAP_SEATS | TRIP_BLOCKED_SEATS | `seat_map_seat_id` | 1 : M | المقعد ممكن يتقفل في رحلات كتير (**جديد 2026-12-20**) |
 | 27 | TRIPS | NOTIFICATIONS | `related_trip_id` | 0..1 : M | إشعار ممكن يرتبط برحلة (اختياري) |
 
@@ -588,7 +600,7 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 4.1 Account & Roles | ROLES، USERS، COMPANY_ADMINS، DRIVER_MANAGEMENT، ويوصلوا بـ COMPANIES |
 | 4.2 Company & Locations | COMPANIES، COMPANY_BRANCHES، GOVERNORATES، CENTERS |
 | 4.3 Vehicle & Seat Map | VEHICLE_TYPES، SEAT_MAP_SEATS |
-| 4.4 Trips | TRIPS، TRIP_STOPS، TRIP_CONFIGURATIONS، TRIP_BLOCKED_SEATS، TRIP_DRIVER_ASSIGNMENTS، TRIP_CANCELLATION_POLICIES |
+| 4.4 Trips | TRIPS، TRIP_STOPS، TRIP_VEHICLES، TRIP_BLOCKED_SEATS، TRIP_DRIVER_ASSIGNMENTS، TRIP_CANCELLATION_POLICIES |
 | 4.5 Booking | BOOKINGS، BOOKING_SEATS، TRIP_ACTIVE_SEATS |
 | 4.6 Customer Support & Notifications | COMPLAINTS، NOTIFICATIONS |
 
@@ -610,20 +622,21 @@ erDiagram
     COMPANIES ||--o{ TRIPS : company_id
     TRIPS ||--o{ TRIP_STOPS : trip_id
     CENTERS ||--o{ TRIP_STOPS : center_id
-    TRIPS ||--|| TRIP_CONFIGURATIONS : trip_id
-    VEHICLE_TYPES ||--o{ TRIP_CONFIGURATIONS : vehicle_type_id
-    TRIPS ||--o{ TRIP_BLOCKED_SEATS : trip_id
+    TRIPS ||--o{ TRIP_VEHICLES : trip_id
+    VEHICLE_TYPES ||--o{ TRIP_VEHICLES : vehicle_type_id
+    TRIP_VEHICLES ||--o{ TRIP_BLOCKED_SEATS : trip_vehicle_id
     SEAT_MAP_SEATS ||--o{ TRIP_BLOCKED_SEATS : seat_map_seat_id
     TRIPS ||--o{ TRIP_DRIVER_ASSIGNMENTS : trip_id
     DRIVER_MANAGEMENT ||--o{ TRIP_DRIVER_ASSIGNMENTS : driver_id
     TRIPS ||--o| TRIP_CANCELLATION_POLICIES : trip_id
     TRIPS ||--o{ BOOKINGS : trip_id
+    TRIP_VEHICLES ||--o{ BOOKINGS : trip_vehicle_id
     USERS ||--o{ BOOKINGS : customer_id
     BOOKINGS ||--o{ BOOKING_SEATS : booking_id
     SEAT_MAP_SEATS ||--o{ BOOKING_SEATS : seat_map_seat_id
     TRIP_STOPS ||--o{ BOOKINGS : boarding_stop_id
     TRIP_STOPS ||--o{ BOOKINGS : dropoff_stop_id
-    TRIPS ||--o{ TRIP_ACTIVE_SEATS : trip_id
+    TRIP_VEHICLES ||--o{ TRIP_ACTIVE_SEATS : trip_vehicle_id
     SEAT_MAP_SEATS ||--o{ TRIP_ACTIVE_SEATS : seat_map_seat_id
     USERS ||--o{ COMPLAINTS : customer_id
     USERS ||--o{ NOTIFICATIONS : user_id
@@ -635,9 +648,9 @@ erDiagram
 
 دي أهم عملية في النظام، ولازم تكون واضحة في تصميم قاعدة البيانات.
 
-1. **Customer selects a trip:** العميل يختار الرحلة، وبعدها مقعدًا أو أكتر من الـ Seat Map الخاصة بالرحلة.
+1. **Customer selects a trip:** العميل يختار الرحلة، وبعدها مقعدًا أو أكتر من خريطة **العربية المفتوحة** (أصغر `position` لسه فيها فاضي). الحجز الواحد كله في عربية واحدة.
 2. **Create Booking Request:** يتم إنشاء سجل في `BOOKINGS` بحالة `PENDING` (مع `boarding_stop_id`/`dropoff_stop_id` و`idempotency_key`)، وتُضاف المقاعد المختارة في `BOOKING_SEATS` (من 1 لـ 4 مقاعد).
-3. **Temporary seat blocking:** يتضاف صف في `TRIP_ACTIVE_SEATS` لكل مقعد، والـ `UNIQUE(trip_id, seat_map_seat_id)` يمنع أي حجز تاني ياخد نفس المقعد، في Transaction مع Lock على صف الرحلة.
+3. **Temporary seat blocking:** يتضاف صف في `TRIP_ACTIVE_SEATS` لكل مقعد، والـ `UNIQUE(trip_vehicle_id, seat_map_seat_id)` يمنع أي حجز تاني ياخد نفس المقعد، في Transaction مع Lock على صف الرحلة. لما **كل عربيات الرحلة** تمتلي، الرحلة تبان «كاملة» والعميل يروح لقايمة الانتظار (`waiting_list`)، والشركة تقدر تضيف عربية جديدة.
 4. **Company Admin decision:** الشركة تراجع الطلب وتختار Confirm أو Reject.
 5. **If Confirmed:** الحالة تبقى `CONFIRMED`، وتظل المقاعد غير متاحة للحجوزات الأخرى.
 6. **If Rejected:** الحالة تبقى `REJECTED`، وصفوف المقاعد تتمسح من `TRIP_ACTIVE_SEATS` فتبقى متاحة.
@@ -658,7 +671,7 @@ erDiagram
 | `GOVERNORATES.is_active` | تم حذفه |
 | `CENTERS.is_active` | تم حذفه |
 | `SEAT_MAPS.map_name` | مش مطلوب |
-| `TRIP_CONFIGURATIONS.total_seats` | بيتحسب من `SEAT_MAP_SEATS` |
+| `TRIP_VEHICLES.total_seats` | بيتحسب من `SEAT_MAP_SEATS` بتاعة نوع العربية |
 | `TRIP_SEATS` | تم الاستغناء عنه |
 | `SEAT_RESERVATIONS` | غير موجود في التصميم الحالي |
 | `BOOKING_SEATS.trip_seat_id` | تم استبداله بـ `seat_map_seat_id` |
@@ -701,13 +714,13 @@ erDiagram
 | 11 | SEAT_MAP_SEATS | مقاعد خريطة نوع المركبة |
 | 12 | TRIPS | الرحلات |
 | 12.1 | TRIP_STOPS | محطات مسار الرحلة بالترتيب (جديد 2026-12-20) |
-| 13 | TRIP_CONFIGURATIONS | نوع المركبة المختار للرحلة |
-| 13.1 | TRIP_BLOCKED_SEATS | المقاعد المقفولة في الرحلة (جديد 2026-12-20) |
+| 13 | TRIP_VEHICLES | عربيات الرحلة (نسخ أنواع مركبات) بترتيب ملء (**اتعدّل 2026-12-21**، كان `TRIP_CONFIGURATIONS`) |
+| 13.1 | TRIP_BLOCKED_SEATS | المقاعد المقفولة في العربية (جديد 2026-12-20) |
 | 14 | TRIP_DRIVER_ASSIGNMENTS | تعيين السائقين |
 | 15 | TRIP_CANCELLATION_POLICIES | سياسة إلغاء الرحلة |
 | 16 | BOOKINGS | الحجوزات |
 | 17 | BOOKING_SEATS | المقاعد المختارة في الحجز |
-| 17.1 | TRIP_ACTIVE_SEATS | المقاعد الممسوكة حاليًا في الرحلة لمنع التكرار (جديد 2026-12-21) |
+| 17.1 | TRIP_ACTIVE_SEATS | المقاعد الممسوكة حاليًا في العربية لمنع التكرار (جديد 2026-12-21) |
 | 18 | COMPLAINTS | شكاوى العملاء |
 | 19 | NOTIFICATIONS | الإشعارات |
 
@@ -732,7 +745,7 @@ erDiagram
 
 التصميم الحالي مبني على 19 جدولًا، وبيفصل بين الحسابات والأدوار والشركات والفروع والسائقين والرحلات والحجوزات وخدمة العملاء.
 
-أهم نقطة في التصميم إننا فصلنا `USERS` عن بيانات الشركة، وفصلنا تعريف المقاعد في `SEAT_MAP_SEATS` (مربوطة بنوع المركبة) عن اختيار المقاعد في `BOOKING_SEATS`، مع ربط الرحلة بنوع المركبة من خلال `TRIP_CONFIGURATIONS`.
+أهم نقطة في التصميم إننا فصلنا `USERS` عن بيانات الشركة، وفصلنا تعريف المقاعد في `SEAT_MAP_SEATS` (مربوطة بنوع المركبة) عن اختيار المقاعد في `BOOKING_SEATS`، مع ربط الرحلة بعربياتها من خلال `TRIP_VEHICLES` (كل عربية نسخة من نوع مركبة).
 
 مشكلة حجز نفس المقعد في نفس الرحلة **اتقفلت 2026-12-21** بجدول `TRIP_ACTIVE_SEATS`. فاضل علاقة الرحلة بالفرع، ودي بتأثر على صحة قاعدة البيانات.
 
@@ -747,3 +760,4 @@ erDiagram
 | 2026-12-20 | `SEAT_MAP_SEATS` | `row_number`/`column_number` بقوا `seat_row`/`seat_col` (أقصى 4 أعمدة)، و`seat_type` اتشال | `docs/features/seat_maps/PLAN.md` |
 | 2026-12-20 | `TRIPS`، `TRIP_STOPS` | اتشال `origin_center_id`/`destination_center_id` من `TRIPS`؛ المسار بقى محطات مرتّبة في جدول `TRIP_STOPS` الجديد | `docs/features/trip_search/PLAN.md` |
 | 2026-12-21 | `BOOKINGS`، `TRIP_ACTIVE_SEATS` | اتضاف `boarding_stop_id`/`dropoff_stop_id` (FK→`TRIP_STOPS`) و`cancelled_by` و`idempotency_key`؛ اتشال `expires_at` و`EXPIRED` (مفيش مهلة)، واتضافت `COMPLETED` (مؤجّلة)؛ وجدول جديد `TRIP_ACTIVE_SEATS` لمنع حجز المقعد مرتين | `docs/features/booking/PLAN.md` |
+| 2026-12-21 | `TRIP_VEHICLES` (كان `TRIP_CONFIGURATIONS`)، `TRIP_ACTIVE_SEATS`، `TRIP_BLOCKED_SEATS`، `BOOKINGS` | الرحلة بقت تحتها أكتر من عربية بترتيب ملء: `TRIP_CONFIGURATIONS` (1:1) بقى `TRIP_VEHICLES` (M) بـ `position`؛ والمقاعد (`TRIP_ACTIVE_SEATS`/`TRIP_BLOCKED_SEATS`) والحجز (`BOOKINGS`) اتربطوا بـ `trip_vehicle_id` مش `trip_id` | `docs/features/waiting_list/PLAN.md`، `docs/features/company_trips/PLAN.md` |
