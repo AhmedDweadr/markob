@@ -511,6 +511,36 @@ TRIP_VEHICLES (1) → (M) TRIP_ACTIVE_SEATS
 SEAT_MAP_SEATS (1) → (M) TRIP_ACTIVE_SEATS
 ```
 
+### Waiting List
+
+#### 2.17.2 WAITING_LIST_ENTRIES (**جديد 2026-12-21**، اتنقل من Roadmap للـ MVP)
+العملاء اللي مستنيين مقاعد في رحلة اتملت. الانضمام بالسؤال، والعميل بيحدد عدد المقاعد. لما مقعد يفضى أو الشركة تنزّل عربية، بنمشي في القائمة بالترتيب.
+
+| Attribute | Data Type | Key / Constraint | Description |
+|---|---|---|---|
+| `waiting_entry_id` | BIGINT | PK | Entry ID |
+| `trip_id` | BIGINT | FK → TRIPS, UNIQUE مع `customer_id` | الرحلة المستني عليها |
+| `customer_id` | BIGINT | FK → USERS | العميل |
+| `seats_wanted` | INT | NOT NULL | المقاعد الباقية المطلوبة؛ بتقلّ مع كل حجز جزئي، و0 = اتقفل |
+| `status` | VARCHAR(12) | NOT NULL | `WAITING` / `OFFERED` / `FULFILLED` / `CANCELLED` |
+| `offered_trip_vehicle_id` | BIGINT | FK → TRIP_VEHICLES, NULL | العربية المعمولّه فيها عرض (لو `OFFERED`) |
+| `offer_seats` | INT | NULL | عدد المقاعد المعروضة دلوقتي |
+| `offer_expires_at` | DATETIME | NULL | نهاية النص ساعة بتاعة العرض |
+| `created_at` | DATETIME | NOT NULL | وقت الدخول = الترتيب في الطابور (الأقدم الأول) |
+| `updated_at` | DATETIME | NOT NULL | آخر تحديث |
+
+- `UNIQUE(trip_id, customer_id)`: سطر واحد لكل عميل في الرحلة؛ لو خرج ورجع نفس السطر يتعاد استخدامه.
+- الترتيب في الطابور = `created_at`.
+- حد **3 رحلات** للعميل بيتأكد منه الخادم بالعدّ، مش قيد في الـ DB.
+- **بعد ما ميعاد الرحلة يعدّي، صفوف القائمة بتاعة الرحلة تتقفل/تتمسح** (الرحلة خلصت). نسخة التجربة بتتجاهل قوائم الرحلات الفايتة؛ التنظيف الفعلي مع دورة حياة الرحلة/الـ Backend.
+
+**Relationships**
+```
+TRIPS (1) → (M) WAITING_LIST_ENTRIES
+USERS (Customer) (1) → (M) WAITING_LIST_ENTRIES
+TRIP_VEHICLES (1) → (0..M) WAITING_LIST_ENTRIES (offered_trip_vehicle_id)
+```
+
 ### Customer Support & Notifications
 
 #### 2.18 COMPLAINTS
@@ -584,6 +614,9 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 31 | TRIP_STOPS | BOOKINGS | `dropoff_stop_id` | 1 : M | محطة النزول (**جديد 2026-12-21**) |
 | 32 | TRIP_VEHICLES | TRIP_ACTIVE_SEATS | `trip_vehicle_id` | 1 : M | المقاعد الممسوكة حاليًا في العربية (**اتعدّل 2026-12-21**) |
 | 33 | SEAT_MAP_SEATS | TRIP_ACTIVE_SEATS | `seat_map_seat_id` | 1 : M | المقعد الممسوك (**جديد 2026-12-21**) |
+| 34 | TRIPS | WAITING_LIST_ENTRIES | `trip_id` | 1 : M | قائمة انتظار الرحلة (**جديد 2026-12-21**) |
+| 35 | USERS | WAITING_LIST_ENTRIES | `customer_id` | 1 : M | العميل في قوائم انتظار (**جديد 2026-12-21**) |
+| 36 | TRIP_VEHICLES | WAITING_LIST_ENTRIES | `offered_trip_vehicle_id` | 1 : 0..M | العربية المعمولّه فيها عرض، اختياري (**جديد 2026-12-21**) |
 | 24 | USERS | COMPLAINTS | `customer_id` | 1 : M | العميل يقدم شكاوى متعددة |
 | 25 | USERS | NOTIFICATIONS | `user_id` | 1 : M | المستخدم يستقبل إشعارات متعددة |
 | 26 | BOOKINGS | NOTIFICATIONS | `related_booking_id` | 0..1 : M | إشعار ممكن يرتبط بحجز (اختياري) |
@@ -602,6 +635,7 @@ TRIPS (0..1) → (M) NOTIFICATIONS (related_trip_id)
 | 4.3 Vehicle & Seat Map | VEHICLE_TYPES، SEAT_MAP_SEATS |
 | 4.4 Trips | TRIPS، TRIP_STOPS، TRIP_VEHICLES، TRIP_BLOCKED_SEATS، TRIP_DRIVER_ASSIGNMENTS، TRIP_CANCELLATION_POLICIES |
 | 4.5 Booking | BOOKINGS، BOOKING_SEATS، TRIP_ACTIVE_SEATS |
+| 4.5.1 Waiting List | WAITING_LIST_ENTRIES |
 | 4.6 Customer Support & Notifications | COMPLAINTS، NOTIFICATIONS |
 
 - كل حساب له Role واحد. ربط الشركة بالـ Admin أو الـ Driver يتم من خلال جدول منفصل، وليس من `USERS`.
@@ -642,6 +676,9 @@ erDiagram
     USERS ||--o{ NOTIFICATIONS : user_id
     BOOKINGS |o--o{ NOTIFICATIONS : related_booking_id
     TRIPS |o--o{ NOTIFICATIONS : related_trip_id
+    TRIPS ||--o{ WAITING_LIST_ENTRIES : trip_id
+    USERS ||--o{ WAITING_LIST_ENTRIES : customer_id
+    TRIP_VEHICLES |o--o{ WAITING_LIST_ENTRIES : offered_trip_vehicle_id
 ```
 
 ## 5. Booking Workflow
@@ -684,11 +721,11 @@ erDiagram
 
 ## 7. Future Roadmap (خارج الـ MVP)
 
-مش ضمن الـ 19 جدول الأساسية، وممكن نرجع لها لاحقًا.
+مش ضمن الـ 20 جدول الأساسية، وممكن نرجع لها لاحقًا.
 
 | Feature | Suggested table | Purpose |
 |---|---|---|
-| Waiting List | `WAITING_LIST_ENTRIES` | تنظيم انتظار العملاء على المقاعد |
+| ~~Waiting List~~ | `WAITING_LIST_ENTRIES` | **اتنقل للـ MVP 2026-12-21** — شوف 2.17.2 |
 | Payment | `PAYMENTS` | تسجيل عمليات الدفع |
 | Refund | `REFUNDS` | تسجيل المبالغ المستردة |
 | Rating | `RATINGS` | تقييم الرحلة |
@@ -697,7 +734,7 @@ erDiagram
 
 الـ Rating والـ Review والـ Company Reply ظهروا في الرسم اليدوي، لكنهم مش من جداول الـ MVP الحالية. لو بقوا أساسيين، هنضيفهم بعلاقاتهم بشكل مستقل.
 
-## 8. Final MVP Tables Inventory (19 tables)
+## 8. Final MVP Tables Inventory (20 tables)
 
 | # | Table | الوصف |
 |---|---|---|
@@ -721,6 +758,7 @@ erDiagram
 | 16 | BOOKINGS | الحجوزات |
 | 17 | BOOKING_SEATS | المقاعد المختارة في الحجز |
 | 17.1 | TRIP_ACTIVE_SEATS | المقاعد الممسوكة حاليًا في العربية لمنع التكرار (جديد 2026-12-21) |
+| 17.2 | WAITING_LIST_ENTRIES | قائمة انتظار الرحلة (جديد 2026-12-21، اتنقل من Roadmap) |
 | 18 | COMPLAINTS | شكاوى العملاء |
 | 19 | NOTIFICATIONS | الإشعارات |
 
@@ -743,7 +781,7 @@ erDiagram
 
 ## 10. الخلاصة
 
-التصميم الحالي مبني على 19 جدولًا، وبيفصل بين الحسابات والأدوار والشركات والفروع والسائقين والرحلات والحجوزات وخدمة العملاء.
+التصميم الحالي مبني على 20 جدولًا، وبيفصل بين الحسابات والأدوار والشركات والفروع والسائقين والرحلات والحجوزات وقائمة الانتظار وخدمة العملاء.
 
 أهم نقطة في التصميم إننا فصلنا `USERS` عن بيانات الشركة، وفصلنا تعريف المقاعد في `SEAT_MAP_SEATS` (مربوطة بنوع المركبة) عن اختيار المقاعد في `BOOKING_SEATS`، مع ربط الرحلة بعربياتها من خلال `TRIP_VEHICLES` (كل عربية نسخة من نوع مركبة).
 
@@ -761,3 +799,4 @@ erDiagram
 | 2026-12-20 | `TRIPS`، `TRIP_STOPS` | اتشال `origin_center_id`/`destination_center_id` من `TRIPS`؛ المسار بقى محطات مرتّبة في جدول `TRIP_STOPS` الجديد | `docs/features/trip_search/PLAN.md` |
 | 2026-12-21 | `BOOKINGS`، `TRIP_ACTIVE_SEATS` | اتضاف `boarding_stop_id`/`dropoff_stop_id` (FK→`TRIP_STOPS`) و`cancelled_by` و`idempotency_key`؛ اتشال `expires_at` و`EXPIRED` (مفيش مهلة)، واتضافت `COMPLETED` (مؤجّلة)؛ وجدول جديد `TRIP_ACTIVE_SEATS` لمنع حجز المقعد مرتين | `docs/features/booking/PLAN.md` |
 | 2026-12-21 | `TRIP_VEHICLES` (كان `TRIP_CONFIGURATIONS`)، `TRIP_ACTIVE_SEATS`، `TRIP_BLOCKED_SEATS`، `BOOKINGS` | الرحلة بقت تحتها أكتر من عربية بترتيب ملء: `TRIP_CONFIGURATIONS` (1:1) بقى `TRIP_VEHICLES` (M) بـ `position`؛ والمقاعد (`TRIP_ACTIVE_SEATS`/`TRIP_BLOCKED_SEATS`) والحجز (`BOOKINGS`) اتربطوا بـ `trip_vehicle_id` مش `trip_id` | `docs/features/waiting_list/PLAN.md`، `docs/features/company_trips/PLAN.md` |
+| 2026-12-21 | `WAITING_LIST_ENTRIES` | جدول جديد لقائمة الانتظار (اتنقل من Roadmap للـ MVP): العميل، الرحلة، المقاعد الباقية، الحالة، العرض الحالي ووقت انتهاءه؛ الترتيب بـ `created_at`؛ وتتصفّر لما ميعاد الرحلة يعدّي | `docs/features/waiting_list/PLAN.md` |
